@@ -3,6 +3,8 @@ package com.camjewell.forestrygoals;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.runelite.api.gameval.ItemID;
 
 /**
@@ -49,6 +51,34 @@ enum Log
 		for (Log log : values())
 		{
 			if (log.itemId == unnotedItemId)
+			{
+				return log;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * "You get some oak logs." is posted for every log chopped, including ones that go straight
+	 * into a log basket.
+	 */
+	private static final Pattern CHOPPED = Pattern.compile("^You get some (.+)\\.$");
+
+	/**
+	 * @param message a chat message, with any formatting tags already removed
+	 * @return the log just chopped, or null if the message isn't a log the shop wants
+	 */
+	static Log fromChopMessage(String message)
+	{
+		Matcher matcher = CHOPPED.matcher(message);
+		if (!matcher.matches())
+		{
+			return null;
+		}
+		String name = matcher.group(1);
+		for (Log log : values())
+		{
+			if (log.displayName.equalsIgnoreCase(name))
 			{
 				return log;
 			}

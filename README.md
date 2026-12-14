@@ -59,16 +59,22 @@ the bark overlay, and turn on **Show estimates overlay** for the events-remainin
   **bark per hour**, the logs needed, the bark from the event in progress, and the kit contents. **Only show while woodcutting** (on by
   default) hides them unless you've gained Woodcutting XP or bark in the last 5 minutes.
 - **Completion Estimates** (second overlay), counted in **Forestry events**.
-  - **Rewards**: bark remaining divided by your **average bark per event**.
+  - **Rewards**: bark remaining divided by your **average bark per event**, or, if it's further
+    away, any log you're still short of divided by the **logs of that kind you chop per event**.
+    Logs are counted from "You get some oak logs." over the same events (chopping between events
+    included). A log you're short of but haven't chopped recently can't be estimated, so the
+    figure is a minimum, shown with a `+` (or *chop logs* once the bark is covered).
   - **Level**: XP remaining divided by your **average Woodcutting XP per event**, which includes
     the chopping between events.
   - Bark per event varies too much by event and by how many people join in to guess, so until an
     event is recorded the rows say *finish an event*.
-  - **Hover** the estimates overlay to see what the numbers are based on.
+  - **Hover** the estimates overlay to see what the numbers are based on, including each log
+    you're short of with your rate for it, and which log (if any) is holding the goal back.
   - **Events to average** (default 10) sets how many recent events the averages cover. History is
     saved per character, so it survives restarts.
-  - **Show time estimates** adds `(~X h)`: bark still needed divided by your **bark per hour**
-    (XP still needed by your XP per hour, for the level). The rates are total bark (or XP) over
+  - **Show time estimates** adds `(~X h)`: bark still needed divided by your **bark per hour**,
+    or a short log divided by your rate for it if that's further (XP still needed by your XP per
+    hour, for the level). The rates are total bark (or XP) over
     total active time across your recent timed events, so a short event with a lucky payout
     doesn't count for more than its share. Time only counts within 3 minutes of your last
     Woodcutting XP or bark, so breaks don't inflate it, and it includes the chopping between

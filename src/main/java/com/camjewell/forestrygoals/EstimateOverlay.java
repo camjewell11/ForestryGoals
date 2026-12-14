@@ -7,6 +7,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.client.ui.FontManager;
@@ -82,10 +83,7 @@ class EstimateOverlay extends OverlayPanel
 		{
 			addLevelRow(goal);
 		}
-		if (showRewards)
-		{
-			addRewardRow(goal);
-		}
+		RewardEstimate rewardEstimate = showRewards ? addRewardRow(goal) : null;
 
 		Dimension dimension = super.render(graphics);
 
@@ -93,7 +91,7 @@ class EstimateOverlay extends OverlayPanel
 		net.runelite.api.Point mouse = client.getMouseCanvasPosition();
 		if (mouse != null && getBounds().contains(mouse.getX(), mouse.getY()))
 		{
-			tooltipManager.add(new Tooltip(basisTooltip(showRewards ? goal.getBarkRemaining() : 0)));
+			tooltipManager.add(new Tooltip(basisTooltip(showRewards ? goal : null, rewardEstimate)));
 		}
 
 		return dimension;
@@ -109,10 +107,39 @@ class EstimateOverlay extends OverlayPanel
 		addEventsRow(label, events, hoursFor(goal.getXpRemaining(), plugin.getXpPerHour()));
 	}
 
-	private void addRewardRow(Goal goal)
+	/**
+	 * The reward goal needs its logs as well as its bark, so it's as far away as the furthest of
+	 * the two (see {@link RewardEstimate}).
+	 */
+	private RewardEstimate addRewardRow(Goal goal)
 	{
-		Integer events = Goal.eventsForBark(goal.getBarkRemaining(), plugin.getBarkPerEvent());
-		addEventsRow("Rewards:", events, hoursFor(goal.getBarkRemaining(), plugin.getBarkPerHour()));
+		RewardEstimate estimate = RewardEstimate.compute(goal.getBarkRemaining(), plugin.getBarkPerEvent(),
+			plugin.getBarkPerHour(), goal.getLogsShort(), plugin.getLogsPerEvent(), plugin.getLogsPerHour());
+		Integer events = estimate.getEvents();
+		if (events == null)
+		{
+			addRow("Rewards:", "finish an event", Color.GRAY);
+		}
+		else if (events == 0 && !estimate.isPartial())
+		{
+			addRow("Rewards:", "Done", Color.GREEN);
+		}
+		else if (events == 0)
+		{
+			// The bark is there, but some log can't be estimated.
+			addRow("Rewards:", "chop logs", Color.GRAY);
+		}
+		else
+		{
+			String plus = estimate.isPartial() ? "+" : "";
+			String text = QuantityFormatter.formatNumber(events) + plus;
+			if (config.showTimeEstimates() && estimate.getHours() != null)
+			{
+				text += " (~" + formatMinutes(estimate.getHours() * 60) + plus + ")";
+			}
+			addRow("Rewards:", text, Color.WHITE);
+		}
+		return estimate;
 	}
 
 	/**
@@ -148,12 +175,28 @@ class EstimateOverlay extends OverlayPanel
 	 * Hover text saying what the estimates are based on, so a wild number from one unusual event
 	 * reads as such.
 	 */
-	private String basisTooltip(int barkRemaining)
+	private String basisTooltip(Goal goal, RewardEstimate estimate)
 	{
 		List<String> lines = new ArrayList<>();
-		if (barkRemaining > 0)
+		if (goal != null && goal.getBarkRemaining() > 0)
 		{
-			lines.add("Bark needed: " + QuantityFormatter.formatNumber(barkRemaining));
+			lines.add("Bark needed: " + QuantityFormatter.formatNumber(goal.getBarkRemaining()));
+		}
+		if (goal != null)
+		{
+			for (Map.Entry<Log, Integer> entry : goal.getLogsShort().entrySet())
+			{
+				Double perHour = plugin.getLogsPerHour().get(entry.getKey());
+				String rate = perHour != null && perHour > 0
+					? QuantityFormatter.formatNumber(Math.round(perHour)) + "/h"
+					: "not chopped recently";
+				lines.add(entry.getKey().displayName() + " short: "
+					+ QuantityFormatter.formatNumber(entry.getValue()) + " (" + rate + ")");
+			}
+		}
+		if (estimate != null && estimate.getLimitingLog() != null)
+		{
+			lines.add("Limited by: " + estimate.getLimitingLog().displayName());
 		}
 
 		int events = plugin.getHistory().countInWindow(config.eventsWindow());

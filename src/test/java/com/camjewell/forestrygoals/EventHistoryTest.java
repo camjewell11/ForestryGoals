@@ -81,6 +81,46 @@ public class EventHistoryTest
 	}
 
 	@Test
+	public void logsAreAveragedAndRoundTrip()
+	{
+		java.util.Map<Log, Integer> first = new java.util.EnumMap<>(Log.class);
+		first.put(Log.YEW, 10);
+		first.put(Log.OAK, 4);
+		java.util.Map<Log, Integer> second = new java.util.EnumMap<>(Log.class);
+		second.put(Log.YEW, 20);
+
+		EventHistory history = new EventHistory();
+		// Saved before logs were tracked: its logs are unknown and left out.
+		history.add(new EventHistory.Sample(30, 1_000, 300));
+		history.add(new EventHistory.Sample(30, 1_000, 300, first));
+		history.add(new EventHistory.Sample(30, 1_000, 900, second));
+		history.add(new EventHistory.Sample(30, 1_000, 300, new java.util.EnumMap<>(Log.class)));
+
+		// Yew over the three known: (10 + 20 + 0) / 3; oak only in one of them.
+		assertEquals(10.0, history.averageLogs(10, Log.YEW), EPSILON);
+		assertEquals(4.0 / 3, history.averageLogs(10, Log.OAK), EPSILON);
+		// 30 yew in 1,500 ticks = 120 an hour.
+		assertEquals(120.0, history.logsPerHour(10, Log.YEW), EPSILON);
+
+		String saved = history.serialize();
+		assertEquals("30,1000,300;30,1000,300,OAK:4|YEW:10;30,1000,900,YEW:20;30,1000,300,", saved);
+		EventHistory loaded = new EventHistory();
+		loaded.deserialize(saved);
+		assertEquals(4, loaded.size());
+		assertEquals(10.0, loaded.averageLogs(10, Log.YEW), EPSILON);
+		assertEquals(120.0, loaded.logsPerHour(10, Log.YEW), EPSILON);
+	}
+
+	@Test
+	public void noLogsKnownMeansNoLogRate()
+	{
+		EventHistory history = new EventHistory();
+		history.add(new EventHistory.Sample(30, 1_000, 300));
+		assertNull(history.averageLogs(10, Log.YEW));
+		assertNull(history.logsPerHour(10, Log.YEW));
+	}
+
+	@Test
 	public void storageIsCapped()
 	{
 		EventHistory history = new EventHistory();

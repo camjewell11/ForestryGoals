@@ -106,6 +106,23 @@ class Goal
 	}
 
 	/**
+	 * @return logs still needed beyond those owned, by type, only types that are short
+	 */
+	Map<Log, Integer> getLogsShort()
+	{
+		Map<Log, Integer> short_ = new EnumMap<>(Log.class);
+		for (Map.Entry<Log, Integer> entry : logsNeeded.entrySet())
+		{
+			int missing = entry.getValue() - getLogsOwned(entry.getKey());
+			if (missing > 0)
+			{
+				short_.put(entry.getKey(), missing);
+			}
+		}
+		return short_;
+	}
+
+	/**
 	 * @return true if every log the selected rewards need is owned
 	 */
 	boolean isLogsMet()
@@ -281,7 +298,11 @@ class Goal
 		return eventsForDeficit(xpRemaining, xpPerEvent);
 	}
 
-	private static Integer eventsForDeficit(double deficit, Double perEvent)
+	/**
+	 * @return events to close {@code deficit} at {@code perEvent} each, 0 if already there, or null
+	 * without a rate
+	 */
+	static Integer eventsForDeficit(double deficit, Double perEvent)
 	{
 		if (deficit <= 0)
 		{

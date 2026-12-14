@@ -189,6 +189,13 @@ public class ForestryGoalsPlugin extends Plugin
 	private int xpAtLastBark = -1;
 	private int activeTicksAtLastBark = 0;
 
+	/**
+	 * Logs chopped (by type) over the same stretch, counted from "You get some oak logs.", and
+	 * the count as of the last bark, which is where the stretch ends.
+	 */
+	private final Map<Log, Integer> intervalLogs = new EnumMap<>(Log.class);
+	private final Map<Log, Integer> logsAtLastBark = new EnumMap<>(Log.class);
+
 	private boolean previouslyMetThreshold = false;
 
 	private Double barkPerEvent;
@@ -196,6 +203,8 @@ public class ForestryGoalsPlugin extends Plugin
 	private Double minutesPerEvent;
 	private Double barkPerHour;
 	private Double xpPerHour;
+	private final Map<Log, Double> logsPerEvent = new EnumMap<>(Log.class);
+	private final Map<Log, Double> logsPerHour = new EnumMap<>(Log.class);
 
 	@Provides
 	ForestryGoalsConfig provideConfig(ConfigManager configManager)
@@ -310,6 +319,13 @@ public class ForestryGoalsPlugin extends Plugin
 				kitBark += bark;
 				configManager.setRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_KIT_BARK, kitBark);
 			}
+			return;
+		}
+
+		Log chopped = Log.fromChopMessage(message);
+		if (chopped != null)
+		{
+			intervalLogs.merge(chopped, 1, Integer::sum);
 			return;
 		}
 
@@ -567,6 +583,23 @@ public class ForestryGoalsPlugin extends Plugin
 	}
 
 	/**
+	 * @return logs chopped per event by type, over recent events whose logs are known; a type
+	 * never chopped in that window maps to 0
+	 */
+	Map<Log, Double> getLogsPerEvent()
+	{
+		return logsPerEvent;
+	}
+
+	/**
+	 * @return logs chopped per hour of active play by type, over recent timed events
+	 */
+	Map<Log, Double> getLogsPerHour()
+	{
+		return logsPerHour;
+	}
+
+	/**
 	 * @return true if the player has gained Woodcutting XP or bark in the last few minutes
 	 */
 	boolean isWoodcuttingActive()
@@ -604,6 +637,8 @@ public class ForestryGoalsPlugin extends Plugin
 		// The event ends with its last bark; anything after that is the run-up to the next one.
 		xpAtLastBark = woodcuttingXp;
 		activeTicksAtLastBark = activeTicks;
+		logsAtLastBark.clear();
+		logsAtLastBark.putAll(intervalLogs);
 		log.debug("Earned {} bark ({} this event)", bark, eventBark);
 	}
 
@@ -612,7 +647,7 @@ public class ForestryGoalsPlugin extends Plugin
 		boolean known = intervalKnown && intervalStartXp >= 0 && xpAtLastBark >= 0;
 		int xp = known ? Math.max(xpAtLastBark - intervalStartXp, 0) : EventHistory.UNKNOWN;
 		int ticks = known ? activeTicksAtLastBark : EventHistory.UNKNOWN;
-		history.add(new EventHistory.Sample(eventBark, xp, ticks));
+		history.add(new EventHistory.Sample(eventBark, xp, ticks, known ? logsAtLastBark : null));
 		configManager.setRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_HISTORY, history.serialize());
 		log.debug("Recorded Forestry event: bark={} xp={} ticks={}", eventBark, xp, ticks);
 
@@ -621,6 +656,20 @@ public class ForestryGoalsPlugin extends Plugin
 		intervalKnown = xpAtLastBark >= 0;
 		activeTicks = Math.max(activeTicks - activeTicksAtLastBark, 0);
 		activeTicksAtLastBark = 0;
+		// Logs chopped since the last bark belong to the next stretch.
+		for (Log log : Log.values())
+		{
+			int after = intervalLogs.getOrDefault(log, 0) - logsAtLastBark.getOrDefault(log, 0);
+			if (after > 0)
+			{
+				intervalLogs.put(log, after);
+			}
+			else
+			{
+				intervalLogs.remove(log);
+			}
+		}
+		logsAtLastBark.clear();
 	}
 
 	private void onKitChanged(ItemContainer kit)
@@ -735,6 +784,21 @@ public class ForestryGoalsPlugin extends Plugin
 		minutesPerEvent = ticks == null ? null : ticks / TICKS_PER_MINUTE;
 		barkPerHour = history.barkPerHour(window);
 		xpPerHour = history.xpPerHour(window);
+		logsPerEvent.clear();
+		logsPerHour.clear();
+		for (Log log : Log.values())
+		{
+			Double perEvent = history.averageLogs(window, log);
+			if (perEvent != null)
+			{
+				logsPerEvent.put(log, perEvent);
+			}
+			Double perHour = history.logsPerHour(window, log);
+			if (perHour != null)
+			{
+				logsPerHour.put(log, perHour);
+			}
+		}
 	}
 
 	private boolean isAnyVisible(int... componentIds)
@@ -787,6 +851,8 @@ public class ForestryGoalsPlugin extends Plugin
 		activeTicks = 0;
 		xpAtLastBark = -1;
 		activeTicksAtLastBark = 0;
+		intervalLogs.clear();
+		logsAtLastBark.clear();
 	}
 
 	/**

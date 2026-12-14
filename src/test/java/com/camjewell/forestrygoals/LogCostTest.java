@@ -116,6 +116,19 @@ public class LogCostTest
 	}
 
 	@Test
+	public void choppedLogsAreRecognisedFromChat()
+	{
+		// Seen in-game.
+		assertEquals(Log.OAK, Log.fromChopMessage("You get some oak logs."));
+		assertEquals(Log.YEW, Log.fromChopMessage("You get some yew logs."));
+		// Not yet seen in-game, but the same pattern.
+		assertEquals(Log.ARCTIC_PINE, Log.fromChopMessage("You get some arctic pine logs."));
+		// Plain logs aren't one the shop wants; other messages aren't logs at all.
+		assertNull(Log.fromChopMessage("You get some logs."));
+		assertNull(Log.fromChopMessage("Your inventory is too full to hold any more oak logs."));
+	}
+
+	@Test
 	public void logsAreRecognisedByTheirUnnotedId()
 	{
 		assertEquals(Log.ARCTIC_PINE, Log.forItem(ItemID.ARCTIC_PINE_LOG));
