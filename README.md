@@ -48,7 +48,7 @@ the bark overlay, and turn on **Show estimates overlay** for the events-remainin
   the overlay says *check kit*.
 - **Overlays** (150px wide by default, resizable): a **level** overlay with the Woodcutting XP bar,
   and a **reward** overlay with the reward header (icon, name, % complete), a bark bar, the logs
-  needed, the bark from the event in progress, and the kit contents. **Only show while woodcutting** (on by
+  needed, the bark from the event in progress, and the kit contents. **Only show while woodcutting** (off by
   default) hides them unless you've gained Woodcutting XP or bark in the last 5 minutes.
 - **Completion Estimates** (second overlay), counted in **Forestry events**.
   - **Rewards**: bark remaining divided by your **average bark per event**.

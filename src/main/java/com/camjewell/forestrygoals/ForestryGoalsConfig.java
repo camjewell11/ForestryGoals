@@ -418,7 +418,7 @@ public interface ForestryGoalsConfig extends Config
 	)
 	default boolean onlyShowWhileWoodcutting()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(
