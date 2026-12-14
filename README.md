@@ -46,7 +46,11 @@ the bark overlay, and turn on **Show estimates overlay** for the events-remainin
   the kit's storage, so this covers it too, and it doesn't matter whether the kit is worn or
   carried. Turn on **Show kit leaves** to also list each kind of leaves (plain, oak, willow, maple,
   yew, magic); it's off by default since no shop reward costs leaves. Turn off **Show kit
-  contents** to hide the section. Until the kit has been looked inside,
+  contents** to hide the section.
+  - The game only sends the kit's contents when you open it, not as things go in. Leaves dropping
+    into the kit while you chop are added from their chat message ("Some oak leaves fall to the
+    ground and you place them into your Forestry kit."), one leaf each, and opening the kit resets
+    the count to the real one. Leaves are only followed once the kit has been opened at least once. Until the kit has been looked inside,
   the overlay says *check kit*.
 - **Overlays** (150px wide by default, resizable): a **level** overlay with the Woodcutting XP bar,
   and a **reward** overlay with the reward header (icon, name, % complete), a bark bar, the logs
@@ -79,10 +83,9 @@ recorded without XP or time, since its stretch started before tracking did.
 
 ## Not yet verified in-game
 
-- Whether the Forestry kit's contents (`InventoryID.FORESTRY_KIT`) reach the client on login, only
-  when the kit is opened, or live as bark and leaves are added. If only on opening, bark that goes
-  straight into the kit is missed until the kit is next opened, and the kit total is only as fresh
-  as that.
+- Whether event bark goes straight into the kit. The kit's contents (`InventoryID.FORESTRY_KIT`)
+  are confirmed to arrive only when the kit is opened, so bark that goes into the kit would be
+  missed (both in the total and as an event) until the kit is next opened.
 - Whether the Forestry Shop uses the Omnishop interface. If it uses some other interface, selling a
   reward back would be counted as earned bark.
 - Event recognition: no Forestry event has been watched yet. An event that pays out bark with a

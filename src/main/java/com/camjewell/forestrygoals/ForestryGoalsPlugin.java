@@ -12,7 +12,9 @@ import net.runelite.api.GameState;
 import net.runelite.api.Item;
 import net.runelite.api.ItemComposition;
 import net.runelite.api.ItemContainer;
+import net.runelite.api.ChatMessageType;
 import net.runelite.api.Skill;
+import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
@@ -31,6 +33,7 @@ import net.runelite.client.events.RuneScapeProfileChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.Text;
 
 /**
  * Tracks progress toward a Woodcutting level goal and toward Forestry Shop rewards, and estimates
@@ -293,6 +296,27 @@ public class ForestryGoalsPlugin extends Plugin
 			lastActivityTick = tickCounter;
 		}
 		woodcuttingXp = xp;
+	}
+
+	/**
+	 * The kit's contents only reach the client when it's opened, so each leaf dropping into it
+	 * while chopping is added from its chat message. Opening the kit again replaces the count with
+	 * the real one. Until the kit has been seen at all there's no count to add to.
+	 */
+	@Subscribe
+	public void onChatMessage(ChatMessage event)
+	{
+		if (event.getType() != ChatMessageType.SPAM && event.getType() != ChatMessageType.GAMEMESSAGE)
+		{
+			return;
+		}
+		Leaf leaf = Leaf.fromKitDropMessage(Text.removeTags(event.getMessage()));
+		if (leaf == null || kitBark < 0)
+		{
+			return;
+		}
+		kitLeaves.merge(leaf, 1, Integer::sum);
+		saveCounts(KEY_KIT_LEAVES, kitLeaves);
 	}
 
 	@Subscribe
