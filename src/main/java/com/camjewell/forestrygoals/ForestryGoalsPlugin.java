@@ -1,0 +1,816 @@
+package com.camjewell.forestrygoals;
+
+import com.google.inject.Provides;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Set;
+import javax.inject.Inject;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.Item;
+import net.runelite.api.ItemContainer;
+import net.runelite.api.Skill;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.GameTick;
+import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.StatChanged;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.ItemID;
+import net.runelite.api.widgets.Widget;
+import net.runelite.client.Notifier;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.RuneScapeProfileChanged;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.ui.overlay.OverlayManager;
+
+/**
+ * Tracks progress toward a Woodcutting level goal and toward Forestry Shop rewards, and estimates
+ * how many more Forestry events each will take.
+ *
+ * Events are recognised from the bark they give: bark arrives in a burst (all at once, or a few
+ * at a time over the event), then nothing for at least the 40+ seconds before the next event can
+ * start. A gap longer than {@link #EVENT_GAP_TICKS} closes the event.
+ */
+@Slf4j
+@PluginDescriptor(
+	name = "Forestry Goals",
+	description = "Predicts how many Forestry events until a Woodcutting level or a Forestry Shop reward",
+	tags = {"forestry", "woodcutting", "bark", "anima", "lumberjack", "overlay", "goal"}
+)
+public class ForestryGoalsPlugin extends Plugin
+{
+	private static final int TICKS_PER_MINUTE = 100;
+
+	/**
+	 * Bark gains this far apart belong to different events. Inside an event bark comes every few
+	 * seconds at most; between events there's a 40-120 second buffer before the next can spawn,
+	 * plus the time to play it.
+	 */
+	private static final int EVENT_GAP_TICKS = TICKS_PER_MINUTE;
+
+	/**
+	 * Time only counts toward "minutes per event" while the player is playing: within this long of
+	 * their last Woodcutting XP or bark. Breaks, banking runs and logging out don't count.
+	 */
+	private static final int IDLE_TICKS = 3 * TICKS_PER_MINUTE;
+
+	/**
+	 * How long after their last Woodcutting XP or bark the overlays stay up when they're set to
+	 * show only while woodcutting.
+	 */
+	private static final int SHOW_TICKS = 5 * TICKS_PER_MINUTE;
+
+	/**
+	 * Bark appearing this soon after an interface that moves bark around closes, or after a click
+	 * on the Forestry kit or the bark itself, was moved rather than earned.
+	 */
+	private static final int MOVE_GRACE_TICKS = 5;
+
+	private static final int NEVER = Integer.MIN_VALUE / 2;
+
+	private static final String KEY_BANK_BARK = "bankBark";
+	private static final String KEY_KIT_BARK = "kitBark";
+	private static final String KEY_KIT_LEAVES = "kitLeaves";
+	private static final String KEY_HISTORY = "eventHistory";
+	private static final String KEY_OWNED = "ownedRewards";
+
+	/**
+	 * Outfit pieces the kit can only hold once the clothes pouch is attached.
+	 */
+	private static final Set<Integer> OUTFIT_ITEMS = Set.of(
+		ItemID.RAMBLE_LUMBERJACK_HAT, ItemID.RAMBLE_LUMBERJACK_TOP,
+		ItemID.RAMBLE_LUMBERJACK_LEGS, ItemID.RAMBLE_LUMBERJACK_BOOTS,
+		ItemID.FORESTRY_LUMBERJACK_HAT, ItemID.FORESTRY_LUMBERJACK_TOP,
+		ItemID.FORESTRY_LUMBERJACK_LEGS, ItemID.FORESTRY_LUMBERJACK_BOOTS);
+
+	/**
+	 * Capes the kit can only hold once the cape pouch is attached.
+	 */
+	private static final Set<Integer> WOODCUTTING_CAPES = Set.of(
+		ItemID.SKILLCAPE_WOODCUTTING, ItemID.SKILLCAPE_WOODCUTTING_TRIMMED);
+
+	private static final Set<Integer> KIT_ITEMS = Set.of(
+		ItemID.FORESTRY_KIT, ItemID.FORESTRY_BASKET_CLOSED, ItemID.FORESTRY_BASKET_OPEN);
+
+	/**
+	 * Interfaces that move bark between the inventory, bank and kit, or spend it.
+	 */
+	private static final int[] BARK_MOVING_INTERFACES = {
+		InterfaceID.Bankmain.UNIVERSE,
+		InterfaceID.BankDepositbox.UNIVERSE,
+		InterfaceID.ForestryKitMain.UNIVERSE,
+		InterfaceID.OmnishopMain.UNIVERSE,
+		InterfaceID.Shopmain.UNIVERSE,
+	};
+
+	@Inject
+	private Client client;
+
+	@Inject
+	private ClientThread clientThread;
+
+	@Inject
+	private ForestryGoalsConfig config;
+
+	@Inject
+	private ConfigManager configManager;
+
+	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
+	private Notifier notifier;
+
+	@Inject
+	private LevelOverlay levelOverlay;
+
+	@Inject
+	private GoalOverlay goalOverlay;
+
+	@Inject
+	private EstimateOverlay estimateOverlay;
+
+	private final Goal goal = new Goal();
+	private final EventHistory history = new EventHistory();
+
+	/**
+	 * Rewards the player has been seen to own. Never forgotten on their own, since most Forestry
+	 * rewards are used up into something else (a pouch into the kit, an egg into a pet, a handle
+	 * into an axe); "Forget owned rewards" clears them. Saved per character.
+	 */
+	private final Set<RewardItem> owned = EnumSet.noneOf(RewardItem.class);
+
+	private int inventoryBark = -1;
+	private int bankBark = -1;
+	private int kitBark = -1;
+	private boolean hasKit = false;
+
+	/**
+	 * Leaves in the kit as of the last time its contents were seen, or empty if never. Saved per
+	 * character, like the kit's bark.
+	 */
+	private final Map<Leaf, Integer> kitLeaves = new EnumMap<>(Leaf.class);
+
+	/**
+	 * Bark in the inventory plus the kit at the end of the last tick, or -1 until the inventory
+	 * has been read. Earned bark is counted from changes to this.
+	 */
+	private int carriedBaseline = -1;
+
+	private int tickCounter = 0;
+	private int lastActivityTick = NEVER;
+	private int lastMoveTick = NEVER;
+	private int woodcuttingXp = -1;
+
+	/**
+	 * Bark from the event in progress, and the tick it last grew.
+	 */
+	private int eventBark = 0;
+	private int lastBarkTick = NEVER;
+
+	/**
+	 * The stretch from the end of the last event to the end of the next one. Unknown (false) until
+	 * an event has been seen to end since tracking began, so a stretch that started before login
+	 * never counts.
+	 */
+	private boolean intervalKnown = false;
+	private int intervalStartXp = -1;
+	private int activeTicks = 0;
+	private int xpAtLastBark = -1;
+	private int activeTicksAtLastBark = 0;
+
+	private boolean previouslyMetThreshold = false;
+
+	private Double barkPerEvent;
+	private Double xpPerEvent;
+	private Double minutesPerEvent;
+
+	@Provides
+	ForestryGoalsConfig provideConfig(ConfigManager configManager)
+	{
+		return configManager.getConfig(ForestryGoalsConfig.class);
+	}
+
+	@Override
+	protected void startUp()
+	{
+		overlayManager.add(levelOverlay);
+		overlayManager.add(goalOverlay);
+		overlayManager.add(estimateOverlay);
+		resetTracking();
+		previouslyMetThreshold = false;
+		clientThread.invokeLater(() ->
+		{
+			if (client.getGameState() == GameState.LOGGED_IN)
+			{
+				loadProfile();
+				woodcuttingXp = client.getSkillExperience(Skill.WOODCUTTING);
+				ItemContainer inventory = client.getItemContainer(InventoryID.INV);
+				inventoryBark = countItem(inventory, ItemID.FORESTRY_CURRENCY);
+				scanOwned(inventory);
+				scanOwned(client.getItemContainer(InventoryID.WORN));
+				ItemContainer kit = client.getItemContainer(InventoryID.FORESTRY_KIT);
+				if (kit != null)
+				{
+					onKitChanged(kit);
+				}
+			}
+			refresh();
+		});
+	}
+
+	@Override
+	protected void shutDown()
+	{
+		overlayManager.remove(levelOverlay);
+		overlayManager.remove(goalOverlay);
+		overlayManager.remove(estimateOverlay);
+	}
+
+	@Subscribe
+	public void onRuneScapeProfileChanged(RuneScapeProfileChanged event)
+	{
+		loadProfile();
+		refresh();
+	}
+
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		if (event.getGameState() == GameState.HOPPING)
+		{
+			// Forestry players hop constantly looking for events, and nothing about the XP or time
+			// since the last event is lost by hopping, so the stretch carries on. Only the inventory
+			// is re-read, since it empties and refills across the hop.
+			inventoryBark = -1;
+			carriedBaseline = -1;
+		}
+		else if (event.getGameState() == GameState.LOGIN_SCREEN)
+		{
+			// Bark already in hand is a real event's reward even if it ended a moment ago, so keep
+			// it; only what comes after logging back in starts afresh.
+			if (eventBark > 0)
+			{
+				finishEvent();
+			}
+			resetTracking();
+		}
+	}
+
+	@Subscribe
+	public void onStatChanged(StatChanged event)
+	{
+		if (event.getSkill() != Skill.WOODCUTTING)
+		{
+			return;
+		}
+		int xp = event.getXp();
+		if (woodcuttingXp >= 0 && xp > woodcuttingXp)
+		{
+			lastActivityTick = tickCounter;
+		}
+		woodcuttingXp = xp;
+	}
+
+	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked event)
+	{
+		int itemId = event.getItemId();
+		if (KIT_ITEMS.contains(itemId) || itemId == ItemID.FORESTRY_CURRENCY)
+		{
+			// Storing bark in the kit or taking it back out: whatever bark moves next wasn't earned.
+			lastMoveTick = tickCounter;
+		}
+	}
+
+	@Subscribe
+	public void onGameTick(GameTick event)
+	{
+		tickCounter++;
+		if (isAnyVisible(BARK_MOVING_INTERFACES))
+		{
+			lastMoveTick = tickCounter;
+		}
+		if (tickCounter - lastActivityTick <= IDLE_TICKS)
+		{
+			activeTicks++;
+		}
+
+		trackEarnedBark();
+
+		if (eventBark > 0 && tickCounter - lastBarkTick > EVENT_GAP_TICKS)
+		{
+			finishEvent();
+		}
+		refresh();
+	}
+
+	@Subscribe
+	public void onItemContainerChanged(ItemContainerChanged event)
+	{
+		int id = event.getContainerId();
+		ItemContainer container = event.getItemContainer();
+		if (id == InventoryID.INV)
+		{
+			int bark = countItem(container, ItemID.FORESTRY_CURRENCY);
+			// The deposit box never shows the bank, so bark put in it is added to the remembered
+			// bank count.
+			if (inventoryBark >= 0 && bark < inventoryBark && bankBark >= 0
+				&& isAnyVisible(InterfaceID.BankDepositbox.UNIVERSE))
+			{
+				setBankBark(bankBark + inventoryBark - bark);
+			}
+			inventoryBark = bark;
+			scanOwned(container);
+		}
+		else if (id == InventoryID.WORN)
+		{
+			scanOwned(container);
+		}
+		else if (id == InventoryID.BANK)
+		{
+			setBankBark(countItem(container, ItemID.FORESTRY_CURRENCY));
+			scanOwned(container);
+		}
+		else if (id == InventoryID.FORESTRY_KIT)
+		{
+			onKitChanged(container);
+		}
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (!event.getGroup().equals(ForestryGoalsConfig.CONFIG_GROUP))
+		{
+			return;
+		}
+		if (ForestryGoalsConfig.RESET_AVERAGES_KEY.equals(event.getKey()))
+		{
+			if (config.resetAverages())
+			{
+				configManager.setConfiguration(ForestryGoalsConfig.CONFIG_GROUP, ForestryGoalsConfig.RESET_AVERAGES_KEY, false);
+				clientThread.invokeLater(this::resetAverages);
+			}
+			return;
+		}
+		if (ForestryGoalsConfig.FORGET_OWNED_KEY.equals(event.getKey()))
+		{
+			if (config.forgetOwned())
+			{
+				configManager.setConfiguration(ForestryGoalsConfig.CONFIG_GROUP, ForestryGoalsConfig.FORGET_OWNED_KEY, false);
+				clientThread.invokeLater(this::forgetOwned);
+			}
+			return;
+		}
+		clientThread.invokeLater(this::refresh);
+	}
+
+	Goal getGoal()
+	{
+		return goal;
+	}
+
+	EventHistory getHistory()
+	{
+		return history;
+	}
+
+	/**
+	 * @return true once the bank has been opened (this session or a previous one) so banked bark
+	 * is included, or the manual total is in use
+	 */
+	boolean isBankBarkKnown()
+	{
+		return config.useManualBark() || bankBark >= 0;
+	}
+
+	/**
+	 * @return true if the player carries a Forestry kit whose contents have never been seen, so
+	 * any bark stored in it is missing from the total
+	 */
+	boolean isKitBarkMissing()
+	{
+		return !config.useManualBark() && hasKit && kitBark < 0;
+	}
+
+	/**
+	 * @return true once the kit's contents have been seen (this session or a previous one)
+	 */
+	boolean isKitKnown()
+	{
+		return kitBark >= 0;
+	}
+
+	int getKitBark()
+	{
+		return Math.max(kitBark, 0);
+	}
+
+	/**
+	 * @return leaves in the kit as last seen, by type, only those it holds any of
+	 */
+	Map<Leaf, Integer> getKitLeaves()
+	{
+		return kitLeaves;
+	}
+
+	/**
+	 * @return bark gained so far from the Forestry event in progress
+	 */
+	int getEventBark()
+	{
+		return eventBark;
+	}
+
+	/**
+	 * @return average bark per event from recent events, or null before any are recorded
+	 */
+	Double getBarkPerEvent()
+	{
+		return barkPerEvent;
+	}
+
+	/**
+	 * @return average Woodcutting XP per event (including the chopping in between), or null
+	 */
+	Double getXpPerEvent()
+	{
+		return xpPerEvent;
+	}
+
+	/**
+	 * @return average active minutes per event (including the chopping in between), or null
+	 */
+	Double getMinutesPerEvent()
+	{
+		return minutesPerEvent;
+	}
+
+	/**
+	 * @return true if the player has gained Woodcutting XP or bark in the last few minutes
+	 */
+	boolean isWoodcuttingActive()
+	{
+		return tickCounter - lastActivityTick <= SHOW_TICKS;
+	}
+
+	/**
+	 * Counts bark that arrives in the inventory or kit while nothing that moves bark around is
+	 * open, as earned from an event.
+	 */
+	private void trackEarnedBark()
+	{
+		if (inventoryBark < 0)
+		{
+			carriedBaseline = -1;
+			return;
+		}
+		int carried = inventoryBark + Math.max(kitBark, 0);
+		if (carriedBaseline >= 0 && carried > carriedBaseline && tickCounter - lastMoveTick > MOVE_GRACE_TICKS)
+		{
+			onBarkEarned(carried - carriedBaseline);
+		}
+		carriedBaseline = carried;
+	}
+
+	private void onBarkEarned(int bark)
+	{
+		eventBark += bark;
+		lastBarkTick = tickCounter;
+		lastActivityTick = tickCounter;
+		// The event ends with its last bark; anything after that is the run-up to the next one.
+		xpAtLastBark = woodcuttingXp;
+		activeTicksAtLastBark = activeTicks;
+		log.debug("Earned {} bark ({} this event)", bark, eventBark);
+	}
+
+	private void finishEvent()
+	{
+		boolean known = intervalKnown && intervalStartXp >= 0 && xpAtLastBark >= 0;
+		int xp = known ? Math.max(xpAtLastBark - intervalStartXp, 0) : EventHistory.UNKNOWN;
+		int ticks = known ? activeTicksAtLastBark : EventHistory.UNKNOWN;
+		history.add(new EventHistory.Sample(eventBark, xp, ticks));
+		configManager.setRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_HISTORY, history.serialize());
+		log.debug("Recorded Forestry event: bark={} xp={} ticks={}", eventBark, xp, ticks);
+
+		eventBark = 0;
+		intervalStartXp = xpAtLastBark;
+		intervalKnown = xpAtLastBark >= 0;
+		activeTicks = Math.max(activeTicks - activeTicksAtLastBark, 0);
+		activeTicksAtLastBark = 0;
+	}
+
+	private void onKitChanged(ItemContainer kit)
+	{
+		int bark = countItem(kit, ItemID.FORESTRY_CURRENCY);
+		if (kitBark < 0 && carriedBaseline >= 0)
+		{
+			// The first look inside the kit isn't bark being earned.
+			carriedBaseline += bark;
+		}
+		if (bark != kitBark)
+		{
+			kitBark = bark;
+			configManager.setRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_KIT_BARK, bark);
+		}
+		hasKit = true;
+
+		Map<Leaf, Integer> leaves = new EnumMap<>(Leaf.class);
+		for (Leaf leaf : Leaf.values())
+		{
+			int count = countItem(kit, leaf.itemId());
+			if (count > 0)
+			{
+				leaves.put(leaf, count);
+			}
+		}
+		if (!leaves.equals(kitLeaves))
+		{
+			kitLeaves.clear();
+			kitLeaves.putAll(leaves);
+			configManager.setRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_KIT_LEAVES, serializeLeaves());
+		}
+
+		boolean changed = scanItems(kit);
+		for (Item item : kit.getItems())
+		{
+			if (OUTFIT_ITEMS.contains(item.getId()))
+			{
+				changed |= owned.add(RewardItem.CLOTHES_POUCH);
+			}
+			else if (WOODCUTTING_CAPES.contains(item.getId()))
+			{
+				changed |= owned.add(RewardItem.CAPE_POUCH);
+			}
+		}
+		if (changed)
+		{
+			saveOwned();
+		}
+	}
+
+	private void refresh()
+	{
+		int bark = config.useManualBark()
+			? config.manualBark()
+			: Math.max(inventoryBark, 0) + Math.max(kitBark, 0) + Math.max(bankBark, 0);
+		int xp = client.getGameState() == GameState.LOGGED_IN
+			? client.getSkillExperience(Skill.WOODCUTTING)
+			: goal.getCurrentXp();
+		goal.recalculate(config, bark, xp, owned);
+		updateAverages();
+		checkThresholdNotification();
+	}
+
+	/**
+	 * Recomputed once per tick rather than per overlay frame.
+	 */
+	private void updateAverages()
+	{
+		int window = config.eventsWindow();
+		barkPerEvent = history.averageBark(window);
+		xpPerEvent = history.averageXp(window);
+		Double ticks = history.averageTicks(window);
+		minutesPerEvent = ticks == null ? null : ticks / TICKS_PER_MINUTE;
+	}
+
+	private boolean isAnyVisible(int... componentIds)
+	{
+		for (int componentId : componentIds)
+		{
+			Widget widget = client.getWidget(componentId);
+			if (widget != null && !widget.isHidden())
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Forgets every recorded event, so the per-event averages start over. Bark is left alone; it's
+	 * a fact, not an average.
+	 */
+	private void resetAverages()
+	{
+		history.clear();
+		configManager.unsetRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_HISTORY);
+		log.debug("Reset Forestry event averages");
+		refresh();
+	}
+
+	/**
+	 * Forgets which rewards are owned, then looks again at what's in view right now.
+	 */
+	private void forgetOwned()
+	{
+		owned.clear();
+		configManager.unsetRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_OWNED);
+		scanOwned(client.getItemContainer(InventoryID.INV));
+		scanOwned(client.getItemContainer(InventoryID.WORN));
+		log.debug("Forgot owned Forestry rewards");
+		refresh();
+	}
+
+	private void resetTracking()
+	{
+		inventoryBark = -1;
+		carriedBaseline = -1;
+		woodcuttingXp = -1;
+		eventBark = 0;
+		lastBarkTick = NEVER;
+		lastMoveTick = NEVER;
+		intervalKnown = false;
+		intervalStartXp = -1;
+		activeTicks = 0;
+		xpAtLastBark = -1;
+		activeTicksAtLastBark = 0;
+	}
+
+	/**
+	 * Adds the rewards found in the container, saving only when something new turns up, since the
+	 * inventory changes constantly while chopping.
+	 */
+	private void scanOwned(ItemContainer container)
+	{
+		if (container != null && scanItems(container))
+		{
+			saveOwned();
+		}
+	}
+
+	/**
+	 * @return true if a reward not already known to be owned was found
+	 */
+	private boolean scanItems(ItemContainer container)
+	{
+		boolean changed = false;
+		for (Item item : container.getItems())
+		{
+			if (KIT_ITEMS.contains(item.getId()))
+			{
+				hasKit = true;
+			}
+			if (RewardItem.addOwnedBy(item.getId(), owned))
+			{
+				changed = true;
+				log.debug("Found owned Forestry reward from item {}", item.getId());
+			}
+		}
+		return changed;
+	}
+
+	private void saveOwned()
+	{
+		StringBuilder sb = new StringBuilder();
+		for (RewardItem reward : owned)
+		{
+			if (sb.length() > 0)
+			{
+				sb.append(',');
+			}
+			sb.append(reward.name());
+		}
+		configManager.setRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_OWNED, sb.toString());
+	}
+
+	private void setBankBark(int bark)
+	{
+		if (bark != bankBark)
+		{
+			bankBark = bark;
+			configManager.setRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_BANK_BARK, bark);
+		}
+	}
+
+	private void loadProfile()
+	{
+		Integer bank = readProfileInt(KEY_BANK_BARK);
+		bankBark = bank != null ? bank : -1;
+		Integer kit = readProfileInt(KEY_KIT_BARK);
+		kitBark = kit != null ? kit : -1;
+		hasKit = false;
+		deserializeLeaves(configManager.getRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_KIT_LEAVES));
+		// The carried total just changed underneath it, so the next tick sets a new baseline
+		// rather than counting the difference as earned.
+		carriedBaseline = -1;
+		history.deserialize(configManager.getRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_HISTORY));
+
+		owned.clear();
+		String saved = configManager.getRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_OWNED);
+		if (saved != null && !saved.isEmpty())
+		{
+			for (String name : saved.split(","))
+			{
+				try
+				{
+					owned.add(RewardItem.valueOf(name.trim()));
+				}
+				catch (IllegalArgumentException e)
+				{
+					// a reward removed in a later version; skip it
+				}
+			}
+		}
+	}
+
+	/**
+	 * @return the kit's leaves as "OAK:12,MAGIC:3"
+	 */
+	private String serializeLeaves()
+	{
+		StringBuilder sb = new StringBuilder();
+		for (Map.Entry<Leaf, Integer> entry : kitLeaves.entrySet())
+		{
+			if (sb.length() > 0)
+			{
+				sb.append(',');
+			}
+			sb.append(entry.getKey().name()).append(':').append(entry.getValue());
+		}
+		return sb.toString();
+	}
+
+	private void deserializeLeaves(String value)
+	{
+		kitLeaves.clear();
+		if (value == null || value.isEmpty())
+		{
+			return;
+		}
+		for (String entry : value.split(","))
+		{
+			String[] parts = entry.split(":");
+			if (parts.length != 2)
+			{
+				continue;
+			}
+			try
+			{
+				int count = Integer.parseInt(parts[1].trim());
+				if (count > 0)
+				{
+					kitLeaves.put(Leaf.valueOf(parts[0].trim()), count);
+				}
+			}
+			catch (IllegalArgumentException e)
+			{
+				// a malformed entry or a leaf removed in a later version; skip it
+			}
+		}
+	}
+
+	private Integer readProfileInt(String key)
+	{
+		String value = configManager.getRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, key);
+		if (value == null)
+		{
+			return null;
+		}
+		try
+		{
+			return Integer.parseInt(value);
+		}
+		catch (NumberFormatException e)
+		{
+			return null;
+		}
+	}
+
+	private void checkThresholdNotification()
+	{
+		boolean nowMet = goal.isMetThreshold();
+		if (nowMet && !previouslyMetThreshold)
+		{
+			notifier.notify(config.thresholdNotification(),
+				"You have enough anima-infused bark to purchase your selected Forestry rewards.");
+		}
+		previouslyMetThreshold = nowMet;
+	}
+
+	private static int countItem(ItemContainer container, int itemId)
+	{
+		if (container == null)
+		{
+			return 0;
+		}
+		int count = 0;
+		for (Item item : container.getItems())
+		{
+			if (item.getId() == itemId)
+			{
+				count += item.getQuantity();
+			}
+		}
+		return count;
+	}
+}

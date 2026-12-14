@@ -1,0 +1,99 @@
+# Forestry Goals
+
+A RuneLite plugin that predicts how many more Forestry events it'll take to reach a Woodcutting
+level goal, or to afford the Forestry Shop rewards you're saving anima-infused bark for.
+
+Sibling of [Guardians of the Rift Goals](../GotRGoals), [Mage Training Arena Goals](../MageTrainingArenaGoals)
+and [Motherlode Mine Goals](../MLMGoals), with the same overlay layout.
+
+## How it works
+
+Everything is off by default. Turn on **Track level goal** for the level overlay, tick a reward for
+the bark overlay, and turn on **Show estimates overlay** for the events-remaining overlay.
+
+- **Reward Tracking** (config): a checkbox for everything the Forestry Shop sells for bark. Tick
+  several to track their *combined* bark cost. Only the bark is tracked; each description lists
+  the logs and other materials the reward also needs.
+  - Lumberjack hat (1,200), top (1,500), legs (1,300), boots (1,000)
+  - Forestry hat, top, legs, boots (1,250 each, plus the matching Lumberjack piece)
+  - Log basket (5,000), Log brace (3,000), Clothes pouch blueprint (10,000), Cape pouch (2,500)
+  - Felling axe handle (10,000), Twitcher's gloves (5,000), Funky shaped log (15,000)
+  - Golden pheasant egg (75,000), Fox whistle (75,000)
+  - Consumables: Secateurs blade (20), Ritual mulch (150), Sawmill vouchers x10 (150)
+  - The Forestry kit is left out: it's free.
+- **Owned rewards are skipped**, so you can tick everything and the total only counts what you
+  still need. The overlay shows how many it skipped (or *All owned*); turn off **Show owned
+  rewards** to hide that. Consumables are never skipped.
+  - A reward counts as owned once it's seen in your inventory, worn equipment, bank or Forestry
+    kit, *or* once what it turns into is seen: a Forestry outfit piece proves its Lumberjack piece,
+    a Forestry basket proves the log basket and log brace, a sturdy harness proves the log brace,
+    any felling axe proves the handle, the pheasant or fox pet proves the egg or whistle.
+  - The clothes pouch and cape pouch have no item once attached to the kit, so they're also
+    counted owned when an outfit piece or a Woodcutting cape is seen stored in the kit.
+  - Owned rewards are remembered per character and never forgotten on their own, since most are
+    used up into something else. **Forget owned rewards** clears them (it unticks itself).
+- **Level Goal** (config): a target Woodcutting level (default 0, meaning *your next level*), or an
+  exact **Target XP** for anything past 99. Turn off **Show level overlay** to keep the goal only
+  as a row in the estimates overlay.
+- **Bark** is your inventory, plus your Forestry kit and bank as of the last time each was seen.
+  Bark put in a deposit box is added to the remembered bank count. **Use manual total** switches
+  to a typed-in value.
+- **Forestry kit contents**: the bark and each kind of leaves (plain, oak, willow, maple, yew,
+  magic) stored in the kit, as last seen. The Forestry basket shares the kit's storage, so this
+  covers it too. Turn off **Show kit contents** to hide it. Until the kit has been looked inside,
+  the overlay says *check kit*.
+- **Overlays** (150px wide by default, resizable): a **level** overlay with the Woodcutting XP bar,
+  and a **reward** overlay with the reward header (icon, name, % complete), a bark bar, the bark
+  from the event in progress, and the kit contents. **Only show while woodcutting** (on by
+  default) hides them unless you've gained Woodcutting XP or bark in the last 5 minutes.
+- **Completion Estimates** (second overlay), counted in **Forestry events**.
+  - **Rewards**: bark remaining divided by your **average bark per event**.
+  - **Level**: XP remaining divided by your **average Woodcutting XP per event**, which includes
+    the chopping between events.
+  - Bark per event varies too much by event and by how many people join in to guess, so until an
+    event is recorded the rows say *finish an event*.
+  - **Hover** the estimates overlay to see what the numbers are based on.
+  - **Events to average** (default 10) sets how many recent events the averages cover. History is
+    saved per character, so it survives restarts.
+  - **Show time estimates** adds `(~X h)`, from the active play time per event. Time only counts
+    within 3 minutes of your last Woodcutting XP or bark, so breaks don't inflate it.
+  - **Reset averages** forgets every recorded event (it unticks itself).
+
+### How events are recognised
+
+There's no event-ended signal to read, so events are recognised from the bark they give: bark
+arrives in a burst, then nothing until the next event (at least 40 seconds later, plus its own
+length). Bark gains more than a minute apart are separate events. Each recorded event covers the
+stretch from the previous event's last bark to its own last bark.
+
+Bark that's only moving isn't counted as earned: nothing is counted while the bank, deposit box,
+Forestry kit or a shop is open (or for 5 ticks after it closes), or for 5 ticks after you click the
+kit, the basket or the bark itself. The first event after logging in or turning the plugin on is
+recorded without XP or time, since its stretch started before tracking did.
+
+## Not yet verified in-game
+
+- Whether the Forestry kit's contents (`InventoryID.FORESTRY_KIT`) reach the client on login, only
+  when the kit is opened, or live as bark and leaves are added. If only on opening, bark that goes
+  straight into the kit is missed until the kit is next opened, and the kit total is only as fresh
+  as that.
+- Whether the Forestry Shop uses the Omnishop interface. If it uses some other interface, selling a
+  reward back would be counted as earned bark.
+- Event recognition: no Forestry event has been watched yet. An event that pays out bark with a
+  gap of more than a minute in the middle would be recorded as two events. Bark from rummaging
+  Vale offerings (Varlamore) is counted as an event.
+- The Ritual mulch icon uses `ItemID.GATHERING_EVENT_SAPLING_MULCH`, the only non-staged mulch in
+  gameval.
+
+## Running the dev client
+
+```
+./gradlew run
+```
+
+Follow the [Using Jagex Accounts](https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts)
+instructions to log in to the development client.
+
+## License
+
+BSD 2-Clause, see [LICENSE](LICENSE).
