@@ -17,6 +17,7 @@ import net.runelite.api.Experience;
 class Goal
 {
 	private final List<RewardItem> selected = new ArrayList<>();
+	private final Map<RewardItem, Integer> quantities = new EnumMap<>(RewardItem.class);
 	private final List<RewardItem> skippedOwned = new ArrayList<>();
 	private String displayName = "";
 	private RewardItem representativeItem = RewardItem.NONE;
@@ -38,6 +39,14 @@ class Goal
 	List<RewardItem> getSelected()
 	{
 		return selected;
+	}
+
+	/**
+	 * @return how many of a selected reward are being saved for (more than 1 only for consumables)
+	 */
+	int getQuantity(RewardItem reward)
+	{
+		return quantities.getOrDefault(reward, 0);
 	}
 
 	/**
@@ -163,27 +172,28 @@ class Goal
 		Map<Log, Integer> logsOwned)
 	{
 		selected.clear();
+		quantities.clear();
 		skippedOwned.clear();
-		addIfTicked(config.trackLumberjackHat(), RewardItem.LUMBERJACK_HAT, owned);
-		addIfTicked(config.trackLumberjackTop(), RewardItem.LUMBERJACK_TOP, owned);
-		addIfTicked(config.trackLumberjackLegs(), RewardItem.LUMBERJACK_LEGS, owned);
-		addIfTicked(config.trackLumberjackBoots(), RewardItem.LUMBERJACK_BOOTS, owned);
-		addIfTicked(config.trackForestryHat(), RewardItem.FORESTRY_HAT, owned);
-		addIfTicked(config.trackForestryTop(), RewardItem.FORESTRY_TOP, owned);
-		addIfTicked(config.trackForestryLegs(), RewardItem.FORESTRY_LEGS, owned);
-		addIfTicked(config.trackForestryBoots(), RewardItem.FORESTRY_BOOTS, owned);
-		addIfTicked(config.trackLogBasket(), RewardItem.LOG_BASKET, owned);
-		addIfTicked(config.trackLogBrace(), RewardItem.LOG_BRACE, owned);
-		addIfTicked(config.trackClothesPouch(), RewardItem.CLOTHES_POUCH, owned);
-		addIfTicked(config.trackCapePouch(), RewardItem.CAPE_POUCH, owned);
-		addIfTicked(config.trackFellingAxeHandle(), RewardItem.FELLING_AXE_HANDLE, owned);
-		addIfTicked(config.trackTwitchersGloves(), RewardItem.TWITCHERS_GLOVES, owned);
-		addIfTicked(config.trackFunkyShapedLog(), RewardItem.FUNKY_SHAPED_LOG, owned);
-		addIfTicked(config.trackSecateursBlade(), RewardItem.SECATEURS_BLADE, owned);
-		addIfTicked(config.trackRitualMulch(), RewardItem.RITUAL_MULCH, owned);
-		addIfTicked(config.trackSawmillVouchers(), RewardItem.SAWMILL_VOUCHERS, owned);
-		addIfTicked(config.trackGoldenPheasantEgg(), RewardItem.GOLDEN_PHEASANT_EGG, owned);
-		addIfTicked(config.trackFoxWhistle(), RewardItem.FOX_WHISTLE, owned);
+		addReward(config.trackLumberjackHat() ? 1 : 0, RewardItem.LUMBERJACK_HAT, owned);
+		addReward(config.trackLumberjackTop() ? 1 : 0, RewardItem.LUMBERJACK_TOP, owned);
+		addReward(config.trackLumberjackLegs() ? 1 : 0, RewardItem.LUMBERJACK_LEGS, owned);
+		addReward(config.trackLumberjackBoots() ? 1 : 0, RewardItem.LUMBERJACK_BOOTS, owned);
+		addReward(config.trackForestryHat() ? 1 : 0, RewardItem.FORESTRY_HAT, owned);
+		addReward(config.trackForestryTop() ? 1 : 0, RewardItem.FORESTRY_TOP, owned);
+		addReward(config.trackForestryLegs() ? 1 : 0, RewardItem.FORESTRY_LEGS, owned);
+		addReward(config.trackForestryBoots() ? 1 : 0, RewardItem.FORESTRY_BOOTS, owned);
+		addReward(config.trackLogBasket() ? 1 : 0, RewardItem.LOG_BASKET, owned);
+		addReward(config.trackLogBrace() ? 1 : 0, RewardItem.LOG_BRACE, owned);
+		addReward(config.trackClothesPouch() ? 1 : 0, RewardItem.CLOTHES_POUCH, owned);
+		addReward(config.trackCapePouch() ? 1 : 0, RewardItem.CAPE_POUCH, owned);
+		addReward(config.trackFellingAxeHandle() ? 1 : 0, RewardItem.FELLING_AXE_HANDLE, owned);
+		addReward(config.trackTwitchersGloves() ? 1 : 0, RewardItem.TWITCHERS_GLOVES, owned);
+		addReward(config.trackFunkyShapedLog() ? 1 : 0, RewardItem.FUNKY_SHAPED_LOG, owned);
+		addReward(config.secateursBladeQuantity(), RewardItem.SECATEURS_BLADE, owned);
+		addReward(config.ritualMulchQuantity(), RewardItem.RITUAL_MULCH, owned);
+		addReward(config.sawmillVoucherPacks(), RewardItem.SAWMILL_VOUCHERS, owned);
+		addReward(config.trackGoldenPheasantEgg() ? 1 : 0, RewardItem.GOLDEN_PHEASANT_EGG, owned);
+		addReward(config.trackFoxWhistle() ? 1 : 0, RewardItem.FOX_WHISTLE, owned);
 
 		if (selected.isEmpty())
 		{
@@ -192,8 +202,10 @@ class Goal
 		}
 		else if (selected.size() == 1)
 		{
-			displayName = selected.get(0).itemName();
-			representativeItem = selected.get(0);
+			RewardItem only = selected.get(0);
+			int quantity = getQuantity(only);
+			displayName = quantity > 1 ? only.itemName() + " x" + quantity : only.itemName();
+			representativeItem = only;
 		}
 		else
 		{
@@ -205,8 +217,9 @@ class Goal
 		logsNeeded.clear();
 		for (RewardItem item : selected)
 		{
-			goal += item.barkCost();
-			item.logCosts().forEach((log, amount) -> logsNeeded.merge(log, amount, Integer::sum));
+			int quantity = getQuantity(item);
+			goal += item.barkCost() * quantity;
+			item.logCosts().forEach((log, amount) -> logsNeeded.merge(log, amount * quantity, Integer::sum));
 		}
 		this.barkGoal = goal;
 		this.logsOwned = logsOwned;
@@ -232,9 +245,12 @@ class Goal
 		}
 	}
 
-	private void addIfTicked(boolean ticked, RewardItem reward, Set<RewardItem> owned)
+	/**
+	 * @param quantity how many to save for: 0 or 1 for a checkbox, any number for a consumable
+	 */
+	private void addReward(int quantity, RewardItem reward, Set<RewardItem> owned)
 	{
-		if (!ticked)
+		if (quantity <= 0)
 		{
 			return;
 		}
@@ -245,6 +261,7 @@ class Goal
 		else
 		{
 			selected.add(reward);
+			quantities.put(reward, quantity);
 		}
 	}
 

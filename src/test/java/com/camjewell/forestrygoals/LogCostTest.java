@@ -62,6 +62,51 @@ public class LogCostTest
 	}
 
 	@Test
+	public void consumableQuantitiesMultiplyBarkAndLogs()
+	{
+		ForestryGoalsConfig config = new ForestryGoalsConfig()
+		{
+			@Override
+			public int secateursBladeQuantity()
+			{
+				return 4;
+			}
+
+			@Override
+			public int sawmillVoucherPacks()
+			{
+				return 3;
+			}
+		};
+		Goal goal = new Goal();
+		// Consumables count even when "owned", which they never really are.
+		goal.recalculate(config, 0, 0, EnumSet.allOf(RewardItem.class), new EnumMap<>(Log.class));
+		assertEquals(4 * 20 + 3 * 150, goal.getBarkGoal());
+		assertEquals(Integer.valueOf(40), goal.getLogsNeeded().get(Log.OAK));
+		assertEquals(Integer.valueOf(20), goal.getLogsNeeded().get(Log.WILLOW));
+		assertEquals(4, goal.getQuantity(RewardItem.SECATEURS_BLADE));
+		assertEquals("2 rewards", goal.getDisplayName());
+	}
+
+	@Test
+	public void aSingleConsumableShowsItsQuantity()
+	{
+		ForestryGoalsConfig config = new ForestryGoalsConfig()
+		{
+			@Override
+			public int ritualMulchQuantity()
+			{
+				return 5;
+			}
+		};
+		Goal goal = new Goal();
+		goal.recalculate(config, 0, 0, EnumSet.noneOf(RewardItem.class), new EnumMap<>(Log.class));
+		assertEquals("Ritual mulch x5", goal.getDisplayName());
+		assertEquals(750, goal.getBarkGoal());
+		assertEquals(Integer.valueOf(50), goal.getLogsNeeded().get(Log.MAPLE));
+	}
+
+	@Test
 	public void forestryOutfitAndFunkyLogNeedEveryLog()
 	{
 		assertEquals(9, RewardItem.FORESTRY_TOP.logCosts().size());

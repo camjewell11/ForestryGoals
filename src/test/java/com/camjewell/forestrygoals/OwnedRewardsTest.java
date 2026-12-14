@@ -29,9 +29,9 @@ public class OwnedRewardsTest
 		}
 
 		@Override
-		public boolean trackRitualMulch()
+		public int ritualMulchQuantity()
 		{
-			return true;
+			return 1;
 		}
 	};
 

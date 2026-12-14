@@ -19,7 +19,9 @@ the bark overlay, and turn on **Show estimates overlay** for the events-remainin
   - Log basket (5,000), Log brace (3,000), Clothes pouch blueprint (10,000), Cape pouch (2,500)
   - Felling axe handle (10,000), Twitcher's gloves (5,000), Funky shaped log (15,000)
   - Golden pheasant egg (75,000), Fox whistle (75,000)
-  - Consumables: Secateurs blade (20), Ritual mulch (150), Sawmill vouchers x10 (150)
+  - Consumables, each a **quantity** rather than a checkbox (0 leaves it out): Secateurs blades
+    (20 each), Ritual mulch (150 each), packs of 10 Sawmill vouchers (150 a pack). Bark and logs
+    are multiplied by the quantity.
   - The Forestry kit is left out: it's free.
 - **Owned rewards are skipped**, so you can tick everything and the total only counts what you
   still need. The overlay shows how many it skipped (or *All owned*); turn off **Show owned

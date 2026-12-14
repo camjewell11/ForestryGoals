@@ -231,40 +231,44 @@ public interface ForestryGoalsConfig extends Config
 
 	@ConfigItem(
 		section = REWARD_TRACKING,
-		keyName = "trackSecateursBlade",
-		name = "Secateurs blade",
-		description = "Include a Secateurs blade (20 bark, plus 10 oak and 5 willow logs and an iron bar). Consumable,"
-			+ " so it's never skipped as owned.",
+		keyName = "secateursBladeQuantity",
+		name = "Secateurs blades",
+		description = "How many Secateurs blades to save for (20 bark each, plus 10 oak and 5 willow logs and an "
+			+ "iron bar). 0 leaves them out. Consumable, so never skipped as owned.",
 		position = 16
 	)
-	default boolean trackSecateursBlade()
+	@Range(min = 0, max = 1_000)
+	default int secateursBladeQuantity()
 	{
-		return false;
+		return 0;
 	}
 
 	@ConfigItem(
 		section = REWARD_TRACKING,
-		keyName = "trackRitualMulch",
+		keyName = "ritualMulchQuantity",
 		name = "Ritual mulch",
-		description = "Include Ritual mulch (150 bark, plus 10 maple logs and a herb). Consumable, so it's never "
-			+ "skipped as owned.",
+		description = "How much Ritual mulch to save for (150 bark each, plus 10 maple logs and a herb). 0 leaves "
+			+ "it out. Consumable, so never skipped as owned.",
 		position = 17
 	)
-	default boolean trackRitualMulch()
+	@Range(min = 0, max = 1_000)
+	default int ritualMulchQuantity()
 	{
-		return false;
+		return 0;
 	}
 
 	@ConfigItem(
 		section = REWARD_TRACKING,
-		keyName = "trackSawmillVouchers",
-		name = "Sawmill vouchers (x10)",
-		description = "Include a pack of 10 Sawmill vouchers (150 bark). Consumable, so it's never skipped as owned.",
+		keyName = "sawmillVoucherPacks",
+		name = "Sawmill voucher packs",
+		description = "How many packs of 10 Sawmill vouchers to save for (150 bark a pack). 0 leaves them out. "
+			+ "Consumable, so never skipped as owned.",
 		position = 18
 	)
-	default boolean trackSawmillVouchers()
+	@Range(min = 0, max = 1_000)
+	default int sawmillVoucherPacks()
 	{
-		return false;
+		return 0;
 	}
 
 	@ConfigItem(

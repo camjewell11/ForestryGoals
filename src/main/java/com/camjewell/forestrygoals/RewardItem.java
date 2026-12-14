@@ -68,7 +68,7 @@ public enum RewardItem
 
 	SECATEURS_BLADE("Secateurs blade", ItemID.FORESTRY_SECATEURS_BLADE, 20, Log.costs(Log.OAK, 10, Log.WILLOW, 5)),
 	RITUAL_MULCH("Ritual mulch", ItemID.GATHERING_EVENT_SAPLING_MULCH, 150, Log.costs(Log.MAPLE, 10)),
-	SAWMILL_VOUCHERS("Sawmill vouchers", ItemID.FORESTRY_SAWMILL_VOUCHER, 150, Log.none()),
+	SAWMILL_VOUCHERS("Sawmill voucher pack", ItemID.FORESTRY_SAWMILL_VOUCHER, 150, Log.none()),
 
 	// Each is used on the beaver pet, turning it into the pheasant or fox.
 	GOLDEN_PHEASANT_EGG("Golden pheasant egg", ItemID.FORESTRY_PHEASANT_PET_EGG, 75_000, Log.none(),
