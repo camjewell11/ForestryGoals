@@ -17,8 +17,8 @@ public interface ForestryGoalsConfig extends Config
 	@ConfigSection(
 		name = "Reward Tracking",
 		description = "Tick the Forestry Shop rewards you're working toward. The overlay shows progress toward their "
-			+ "combined anima-infused bark cost (logs and other materials aren't tracked). Rewards you already own "
-			+ "are skipped once the plugin sees them.",
+			+ "combined anima-infused bark cost, and the logs they need against the logs you own. Rewards you "
+			+ "already own are skipped once the plugin sees them.",
 		position = 0
 	)
 	String REWARD_TRACKING = "RewardTracking";
@@ -435,10 +435,24 @@ public interface ForestryGoalsConfig extends Config
 
 	@ConfigItem(
 		section = OVERLAY,
+		keyName = "showLogs",
+		name = "Show logs needed",
+		description = "Shows each kind of log the selected rewards need, against the logs you own (noted or "
+			+ "not) in your inventory, your bank as of the last time you opened it, and the Forestry Shop's log "
+			+ "storage",
+		position = 2
+	)
+	default boolean showLogs()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		section = OVERLAY,
 		keyName = "showEventLine",
 		name = "Show bark this event",
 		description = "Shows the bark gained from the Forestry event in progress under the bark bar",
-		position = 2
+		position = 3
 	)
 	default boolean showEventLine()
 	{
@@ -451,7 +465,7 @@ public interface ForestryGoalsConfig extends Config
 		name = "Show kit contents",
 		description = "Shows the bark and each kind of leaves stored in your Forestry kit (or Forestry basket, which "
 			+ "shares the kit's storage), as of the last time its contents were seen",
-		position = 3
+		position = 4
 	)
 	default boolean showKitContents()
 	{
@@ -464,7 +478,7 @@ public interface ForestryGoalsConfig extends Config
 		name = "Show owned rewards",
 		description = "Shows how many ticked rewards were skipped because you already own them, or \"All owned\" "
 			+ "when that's all of them. Turn off to tick what you own and never see it again.",
-		position = 4
+		position = 5
 	)
 	default boolean showOwnedRewards()
 	{

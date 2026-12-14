@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Item;
+import net.runelite.api.ItemComposition;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.Skill;
 import net.runelite.api.events.GameStateChanged;
@@ -79,6 +80,8 @@ public class ForestryGoalsPlugin extends Plugin
 	private static final String KEY_BANK_BARK = "bankBark";
 	private static final String KEY_KIT_BARK = "kitBark";
 	private static final String KEY_KIT_LEAVES = "kitLeaves";
+	private static final String KEY_BANK_LOGS = "bankLogs";
+	private static final String KEY_SHOP_LOGS = "shopLogs";
 	private static final String KEY_HISTORY = "eventHistory";
 	private static final String KEY_OWNED = "ownedRewards";
 
@@ -160,6 +163,16 @@ public class ForestryGoalsPlugin extends Plugin
 	private final Map<Leaf, Integer> kitLeaves = new EnumMap<>(Leaf.class);
 
 	/**
+	 * Logs the shop asks for: carried (live), in the bank (as of the last time it was opened, plus
+	 * anything put in a deposit box since) and in the Forestry Shop's own log storage (as last
+	 * seen; Ultimate Ironmen use it). Bank and shop storage are saved per character.
+	 */
+	private final Map<Log, Integer> inventoryLogs = new EnumMap<>(Log.class);
+	private final Map<Log, Integer> bankLogs = new EnumMap<>(Log.class);
+	private final Map<Log, Integer> shopLogs = new EnumMap<>(Log.class);
+	private boolean bankLogsKnown = false;
+
+	/**
 	 * Bark in the inventory plus the kit at the end of the last tick, or -1 until the inventory
 	 * has been read. Earned bark is counted from changes to this.
 	 */
@@ -215,6 +228,8 @@ public class ForestryGoalsPlugin extends Plugin
 				woodcuttingXp = client.getSkillExperience(Skill.WOODCUTTING);
 				ItemContainer inventory = client.getItemContainer(InventoryID.INV);
 				inventoryBark = countItem(inventory, ItemID.FORESTRY_CURRENCY);
+				inventoryLogs.clear();
+				inventoryLogs.putAll(countLogs(inventory));
 				scanOwned(inventory);
 				scanOwned(client.getItemContainer(InventoryID.WORN));
 				ItemContainer kit = client.getItemContainer(InventoryID.FORESTRY_KIT);
@@ -329,6 +344,28 @@ public class ForestryGoalsPlugin extends Plugin
 				setBankBark(bankBark + inventoryBark - bark);
 			}
 			inventoryBark = bark;
+
+			Map<Log, Integer> logs = countLogs(container);
+			if (bankLogsKnown && isAnyVisible(InterfaceID.BankDepositbox.UNIVERSE))
+			{
+				boolean deposited = false;
+				for (Log log : Log.values())
+				{
+					int before = inventoryLogs.getOrDefault(log, 0);
+					int after = logs.getOrDefault(log, 0);
+					if (after < before)
+					{
+						bankLogs.merge(log, before - after, Integer::sum);
+						deposited = true;
+					}
+				}
+				if (deposited)
+				{
+					saveCounts(KEY_BANK_LOGS, bankLogs);
+				}
+			}
+			inventoryLogs.clear();
+			inventoryLogs.putAll(logs);
 			scanOwned(container);
 		}
 		else if (id == InventoryID.WORN)
@@ -338,7 +375,25 @@ public class ForestryGoalsPlugin extends Plugin
 		else if (id == InventoryID.BANK)
 		{
 			setBankBark(countItem(container, ItemID.FORESTRY_CURRENCY));
+			Map<Log, Integer> logs = countLogs(container);
+			if (!bankLogsKnown || !logs.equals(bankLogs))
+			{
+				bankLogs.clear();
+				bankLogs.putAll(logs);
+				bankLogsKnown = true;
+				saveCounts(KEY_BANK_LOGS, bankLogs);
+			}
 			scanOwned(container);
+		}
+		else if (id == InventoryID.FORESTRY_SHOP_LOG_STORAGE)
+		{
+			Map<Log, Integer> logs = countLogs(container);
+			if (!logs.equals(shopLogs))
+			{
+				shopLogs.clear();
+				shopLogs.putAll(logs);
+				saveCounts(KEY_SHOP_LOGS, shopLogs);
+			}
 		}
 		else if (id == InventoryID.FORESTRY_KIT)
 		{
@@ -400,6 +455,15 @@ public class ForestryGoalsPlugin extends Plugin
 	boolean isKitBarkMissing()
 	{
 		return !config.useManualBark() && hasKit && kitBark < 0;
+	}
+
+	/**
+	 * @return true once the bank has been opened (this session or a previous one) so banked logs
+	 * are included
+	 */
+	boolean isBankLogsKnown()
+	{
+		return bankLogsKnown;
 	}
 
 	/**
@@ -537,7 +601,7 @@ public class ForestryGoalsPlugin extends Plugin
 		{
 			kitLeaves.clear();
 			kitLeaves.putAll(leaves);
-			configManager.setRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_KIT_LEAVES, serializeLeaves());
+			saveCounts(KEY_KIT_LEAVES, kitLeaves);
 		}
 
 		boolean changed = scanItems(kit);
@@ -566,9 +630,52 @@ public class ForestryGoalsPlugin extends Plugin
 		int xp = client.getGameState() == GameState.LOGGED_IN
 			? client.getSkillExperience(Skill.WOODCUTTING)
 			: goal.getCurrentXp();
-		goal.recalculate(config, bark, xp, owned);
+		goal.recalculate(config, bark, xp, owned, getLogsOwned());
 		updateAverages();
 		checkThresholdNotification();
+	}
+
+	/**
+	 * @return logs carried, banked and in the shop's log storage, by type
+	 */
+	private Map<Log, Integer> getLogsOwned()
+	{
+		Map<Log, Integer> total = new EnumMap<>(Log.class);
+		inventoryLogs.forEach((log, n) -> total.merge(log, n, Integer::sum));
+		bankLogs.forEach((log, n) -> total.merge(log, n, Integer::sum));
+		shopLogs.forEach((log, n) -> total.merge(log, n, Integer::sum));
+		return total;
+	}
+
+	/**
+	 * Counts the logs the shop wants, noted or not. Bank placeholders are skipped.
+	 */
+	private Map<Log, Integer> countLogs(ItemContainer container)
+	{
+		Map<Log, Integer> logs = new EnumMap<>(Log.class);
+		if (container == null)
+		{
+			return logs;
+		}
+		for (Item item : container.getItems())
+		{
+			if (item.getId() < 0 || item.getQuantity() <= 0)
+			{
+				continue;
+			}
+			ItemComposition composition = client.getItemDefinition(item.getId());
+			if (composition.getPlaceholderTemplateId() != -1)
+			{
+				continue;
+			}
+			int unnoted = composition.getNote() != -1 ? composition.getLinkedNoteId() : item.getId();
+			Log log = Log.forItem(unnoted);
+			if (log != null)
+			{
+				logs.merge(log, item.getQuantity(), Integer::sum);
+			}
+		}
+		return logs;
 	}
 
 	/**
@@ -624,6 +731,7 @@ public class ForestryGoalsPlugin extends Plugin
 	private void resetTracking()
 	{
 		inventoryBark = -1;
+		inventoryLogs.clear();
 		carriedBaseline = -1;
 		woodcuttingXp = -1;
 		eventBark = 0;
@@ -699,7 +807,11 @@ public class ForestryGoalsPlugin extends Plugin
 		Integer kit = readProfileInt(KEY_KIT_BARK);
 		kitBark = kit != null ? kit : -1;
 		hasKit = false;
-		deserializeLeaves(configManager.getRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_KIT_LEAVES));
+		loadCounts(KEY_KIT_LEAVES, Leaf.class, kitLeaves);
+		String savedBankLogs = configManager.getRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_BANK_LOGS);
+		bankLogsKnown = savedBankLogs != null;
+		loadCounts(KEY_BANK_LOGS, Log.class, bankLogs);
+		loadCounts(KEY_SHOP_LOGS, Log.class, shopLogs);
 		// The carried total just changed underneath it, so the next tick sets a new baseline
 		// rather than counting the difference as earned.
 		carriedBaseline = -1;
@@ -724,12 +836,13 @@ public class ForestryGoalsPlugin extends Plugin
 	}
 
 	/**
-	 * @return the kit's leaves as "OAK:12,MAGIC:3"
+	 * Saves counts by type as "OAK:12,MAGIC:3". An empty map is saved as an empty string rather
+	 * than unset, so "seen, and empty" stays distinct from "never seen".
 	 */
-	private String serializeLeaves()
+	private <E extends Enum<E>> void saveCounts(String key, Map<E, Integer> counts)
 	{
 		StringBuilder sb = new StringBuilder();
-		for (Map.Entry<Leaf, Integer> entry : kitLeaves.entrySet())
+		for (Map.Entry<E, Integer> entry : counts.entrySet())
 		{
 			if (sb.length() > 0)
 			{
@@ -737,12 +850,13 @@ public class ForestryGoalsPlugin extends Plugin
 			}
 			sb.append(entry.getKey().name()).append(':').append(entry.getValue());
 		}
-		return sb.toString();
+		configManager.setRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, key, sb.toString());
 	}
 
-	private void deserializeLeaves(String value)
+	private <E extends Enum<E>> void loadCounts(String key, Class<E> type, Map<E, Integer> into)
 	{
-		kitLeaves.clear();
+		into.clear();
+		String value = configManager.getRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, key);
 		if (value == null || value.isEmpty())
 		{
 			return;
@@ -759,12 +873,12 @@ public class ForestryGoalsPlugin extends Plugin
 				int count = Integer.parseInt(parts[1].trim());
 				if (count > 0)
 				{
-					kitLeaves.put(Leaf.valueOf(parts[0].trim()), count);
+					into.put(Enum.valueOf(type, parts[0].trim()), count);
 				}
 			}
 			catch (IllegalArgumentException e)
 			{
-				// a malformed entry or a leaf removed in a later version; skip it
+				// a malformed entry or a type removed in a later version; skip it
 			}
 		}
 	}

@@ -1,0 +1,81 @@
+package com.camjewell.forestrygoals;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import net.runelite.api.gameval.ItemID;
+import org.junit.Test;
+
+public class LogCostTest
+{
+	/**
+	 * Ticks the Lumberjack boots (100 maple, 200 yew) and the Log brace (300 maple, 300 yew).
+	 */
+	private static final ForestryGoalsConfig CONFIG = new ForestryGoalsConfig()
+	{
+		@Override
+		public boolean trackLumberjackBoots()
+		{
+			return true;
+		}
+
+		@Override
+		public boolean trackLogBrace()
+		{
+			return true;
+		}
+	};
+
+	@Test
+	public void logsOfTheSelectedRewardsAddUp()
+	{
+		Map<Log, Integer> owned = new EnumMap<>(Log.class);
+		owned.put(Log.MAPLE, 400);
+		owned.put(Log.YEW, 120);
+		owned.put(Log.OAK, 9_999);
+
+		Goal goal = new Goal();
+		goal.recalculate(CONFIG, 0, 0, EnumSet.noneOf(RewardItem.class), owned);
+		assertEquals(2, goal.getLogsNeeded().size());
+		assertEquals(Integer.valueOf(400), goal.getLogsNeeded().get(Log.MAPLE));
+		assertEquals(Integer.valueOf(500), goal.getLogsNeeded().get(Log.YEW));
+		assertEquals(400, goal.getLogsOwned(Log.MAPLE));
+		assertEquals(0, goal.getLogsOwned(Log.MAGIC));
+		assertFalse(goal.isLogsMet());
+
+		owned.put(Log.YEW, 500);
+		goal.recalculate(CONFIG, 0, 0, EnumSet.noneOf(RewardItem.class), owned);
+		assertTrue(goal.isLogsMet());
+	}
+
+	@Test
+	public void ownedRewardsNeedNoLogs()
+	{
+		Goal goal = new Goal();
+		goal.recalculate(CONFIG, 0, 0, EnumSet.of(RewardItem.LOG_BRACE), new EnumMap<>(Log.class));
+		assertEquals(Integer.valueOf(100), goal.getLogsNeeded().get(Log.MAPLE));
+		assertEquals(Integer.valueOf(200), goal.getLogsNeeded().get(Log.YEW));
+	}
+
+	@Test
+	public void forestryOutfitAndFunkyLogNeedEveryLog()
+	{
+		assertEquals(9, RewardItem.FORESTRY_TOP.logCosts().size());
+		assertEquals(Integer.valueOf(60), RewardItem.FORESTRY_TOP.logCosts().get(Log.REDWOOD));
+		assertEquals(Integer.valueOf(500), RewardItem.FUNKY_SHAPED_LOG.logCosts().get(Log.ARCTIC_PINE));
+		assertTrue(RewardItem.FOX_WHISTLE.logCosts().isEmpty());
+	}
+
+	@Test
+	public void logsAreRecognisedByTheirUnnotedId()
+	{
+		assertEquals(Log.ARCTIC_PINE, Log.forItem(ItemID.ARCTIC_PINE_LOG));
+		assertEquals(Log.REDWOOD, Log.forItem(ItemID.REDWOOD_LOGS));
+		assertNull(Log.forItem(ItemID.LOGS));
+		assertNull(Log.forItem(ItemID.FORESTRY_CURRENCY));
+	}
+}

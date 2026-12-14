@@ -1,12 +1,16 @@
 package com.camjewell.forestrygoals;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.runelite.api.Experience;
 
 /**
- * Aggregates the ticked Forestry Shop rewards into one combined bark target, tracks the Woodcutting
+ * Aggregates the ticked Forestry Shop rewards into one combined bark target (and the logs they
+ * need, against the logs owned), tracks the Woodcutting
  * level/XP target, and holds the pure math the estimate overlay uses to turn "bark or XP still
  * needed" into "Forestry events still needed".
  */
@@ -20,6 +24,9 @@ class Goal
 	private int barkGoal = 0;
 	private int barkOwned = 0;
 	private boolean metThreshold = false;
+
+	private final Map<Log, Integer> logsNeeded = new EnumMap<>(Log.class);
+	private Map<Log, Integer> logsOwned = Collections.emptyMap();
 
 	private boolean levelGoalEnabled = false;
 	private int currentXp = 0;
@@ -76,6 +83,34 @@ class Goal
 		return metThreshold;
 	}
 
+	/**
+	 * @return the logs the selected rewards need between them, by type, only types they need
+	 */
+	Map<Log, Integer> getLogsNeeded()
+	{
+		return logsNeeded;
+	}
+
+	int getLogsOwned(Log log)
+	{
+		return logsOwned.getOrDefault(log, 0);
+	}
+
+	/**
+	 * @return true if every log the selected rewards need is owned
+	 */
+	boolean isLogsMet()
+	{
+		for (Map.Entry<Log, Integer> entry : logsNeeded.entrySet())
+		{
+			if (getLogsOwned(entry.getKey()) < entry.getValue())
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	boolean isLevelGoalEnabled()
 	{
 		return levelGoalEnabled;
@@ -120,10 +155,12 @@ class Goal
 	}
 
 	/**
-	 * @param owned rewards the player already has, which drop out of the goal so the bark spent on
-	 *              them doesn't show up as lost progress
+	 * @param owned     rewards the player already has, which drop out of the goal so the bark spent
+	 *                  on them doesn't show up as lost progress
+	 * @param logsOwned logs the player has (noted or not), by type
 	 */
-	void recalculate(ForestryGoalsConfig config, int barkOwned, int currentXp, Set<RewardItem> owned)
+	void recalculate(ForestryGoalsConfig config, int barkOwned, int currentXp, Set<RewardItem> owned,
+		Map<Log, Integer> logsOwned)
 	{
 		selected.clear();
 		skippedOwned.clear();
@@ -165,11 +202,14 @@ class Goal
 		}
 
 		int goal = 0;
+		logsNeeded.clear();
 		for (RewardItem item : selected)
 		{
 			goal += item.barkCost();
+			item.logCosts().forEach((log, amount) -> logsNeeded.merge(log, amount, Integer::sum));
 		}
 		this.barkGoal = goal;
+		this.logsOwned = logsOwned;
 		this.barkOwned = barkOwned;
 		this.metThreshold = !selected.isEmpty() && barkOwned >= barkGoal;
 

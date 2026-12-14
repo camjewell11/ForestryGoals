@@ -3,6 +3,7 @@ package com.camjewell.forestrygoals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 import net.runelite.api.gameval.ItemID;
@@ -80,11 +81,11 @@ public class OwnedRewardsTest
 	public void ownedRewardsDropOutOfTheGoal()
 	{
 		Goal goal = new Goal();
-		goal.recalculate(CONFIG, 500, 0, EnumSet.noneOf(RewardItem.class));
+		goal.recalculate(CONFIG, 500, 0, EnumSet.noneOf(RewardItem.class), Collections.emptyMap());
 		assertEquals(6_400, goal.getBarkGoal());
 		assertTrue(goal.getSkippedOwned().isEmpty());
 
-		goal.recalculate(CONFIG, 500, 0, EnumSet.of(RewardItem.LOG_BASKET));
+		goal.recalculate(CONFIG, 500, 0, EnumSet.of(RewardItem.LOG_BASKET), Collections.emptyMap());
 		assertEquals(1_400, goal.getBarkGoal());
 		assertEquals(2, goal.getSelected().size());
 		assertEquals(1, goal.getSkippedOwned().size());
@@ -95,7 +96,7 @@ public class OwnedRewardsTest
 	public void everythingOwnedLeavesOnlyTheConsumable()
 	{
 		Goal goal = new Goal();
-		goal.recalculate(CONFIG, 200, 0, EnumSet.allOf(RewardItem.class));
+		goal.recalculate(CONFIG, 200, 0, EnumSet.allOf(RewardItem.class), Collections.emptyMap());
 		// Ritual mulch is a consumable: you're never "done" owning it.
 		assertEquals(1, goal.getSelected().size());
 		assertEquals(150, goal.getBarkGoal());

@@ -81,6 +81,10 @@ class GoalOverlay extends OverlayPanel
 		{
 			addRewardHeader(goal);
 			addBarkSection(goal);
+			if (config.showLogs())
+			{
+				addLogSection(goal);
+			}
 			addGoalFooter(goal);
 		}
 		else if (config.showOwnedRewards() && !goal.getSkippedOwned().isEmpty())
@@ -153,6 +157,21 @@ class GoalOverlay extends OverlayPanel
 		panelComponent.getChildren().add(progressBar);
 	}
 
+	/**
+	 * One line per kind of log the selected rewards need: owned/needed, green once covered.
+	 */
+	private void addLogSection(Goal goal)
+	{
+		for (Map.Entry<Log, Integer> entry : goal.getLogsNeeded().entrySet())
+		{
+			int needed = entry.getValue();
+			int have = goal.getLogsOwned(entry.getKey());
+			addSmallLine(entry.getKey().displayName() + ":",
+				QuantityFormatter.quantityToStackSize(have) + "/" + QuantityFormatter.quantityToStackSize(needed),
+				have >= needed ? Color.GREEN : Color.WHITE);
+		}
+	}
+
 	private void addGoalFooter(Goal goal)
 	{
 		if (config.showEventLine() && plugin.getEventBark() > 0)
@@ -166,9 +185,10 @@ class GoalOverlay extends OverlayPanel
 			addSmallLine("Already owned:", skipped + " skipped", Color.GRAY);
 		}
 
-		if (!plugin.isBankBarkKnown())
+		boolean logsMissBank = config.showLogs() && !goal.getLogsNeeded().isEmpty() && !plugin.isBankLogsKnown();
+		if (!plugin.isBankBarkKnown() || logsMissBank)
 		{
-			addSmallLine("Bank bark:", "open bank", Color.GRAY);
+			addSmallLine("Bank:", "open bank", Color.GRAY);
 		}
 		if (plugin.isKitBarkMissing() && !config.showKitContents())
 		{

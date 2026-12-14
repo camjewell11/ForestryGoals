@@ -12,8 +12,8 @@ Everything is off by default. Turn on **Track level goal** for the level overlay
 the bark overlay, and turn on **Show estimates overlay** for the events-remaining overlay.
 
 - **Reward Tracking** (config): a checkbox for everything the Forestry Shop sells for bark. Tick
-  several to track their *combined* bark cost. Only the bark is tracked; each description lists
-  the logs and other materials the reward also needs.
+  several to track their *combined* bark cost and the logs they need. Other materials (an iron
+  bar, a herb, the Lumberjack piece a Forestry piece is made from) aren't tracked.
   - Lumberjack hat (1,200), top (1,500), legs (1,300), boots (1,000)
   - Forestry hat, top, legs, boots (1,250 each, plus the matching Lumberjack piece)
   - Log basket (5,000), Log brace (3,000), Clothes pouch blueprint (10,000), Cape pouch (2,500)
@@ -38,13 +38,17 @@ the bark overlay, and turn on **Show estimates overlay** for the events-remainin
 - **Bark** is your inventory, plus your Forestry kit and bank as of the last time each was seen.
   Bark put in a deposit box is added to the remembered bank count. **Use manual total** switches
   to a typed-in value.
+- **Logs**: under the bark bar, one line per kind of log the ticked rewards need, as owned/needed,
+  green once covered. Owned logs (noted or not) are your inventory, your bank as of the last time
+  you opened it (plus anything put in a deposit box since), and the Forestry Shop's log storage as
+  last seen. Logs in a log basket can't be counted. Turn off **Show logs needed** to hide them.
 - **Forestry kit contents**: the bark and each kind of leaves (plain, oak, willow, maple, yew,
   magic) stored in the kit, as last seen. The Forestry basket shares the kit's storage, so this
   covers it too. Turn off **Show kit contents** to hide it. Until the kit has been looked inside,
   the overlay says *check kit*.
 - **Overlays** (150px wide by default, resizable): a **level** overlay with the Woodcutting XP bar,
-  and a **reward** overlay with the reward header (icon, name, % complete), a bark bar, the bark
-  from the event in progress, and the kit contents. **Only show while woodcutting** (on by
+  and a **reward** overlay with the reward header (icon, name, % complete), a bark bar, the logs
+  needed, the bark from the event in progress, and the kit contents. **Only show while woodcutting** (on by
   default) hides them unless you've gained Woodcutting XP or bark in the last 5 minutes.
 - **Completion Estimates** (second overlay), counted in **Forestry events**.
   - **Rewards**: bark remaining divided by your **average bark per event**.
@@ -82,6 +86,9 @@ recorded without XP or time, since its stretch started before tracking did.
 - Event recognition: no Forestry event has been watched yet. An event that pays out bark with a
   gap of more than a minute in the middle would be recorded as two events. Bark from rummaging
   Vale offerings (Varlamore) is counted as an event.
+- Logs are unnoted through their item definition, and bank placeholders are skipped. The Forestry
+  Shop's log storage is read from `InventoryID.FORESTRY_SHOP_LOG_STORAGE`, which may only arrive
+  when that storage is opened.
 - The Ritual mulch icon uses `ItemID.GATHERING_EVENT_SAPLING_MULCH`, the only non-staged mulch in
   gameval.
 
