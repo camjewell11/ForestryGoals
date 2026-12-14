@@ -329,6 +329,17 @@ public class ForestryGoalsPlugin extends Plugin
 			return;
 		}
 
+		Map.Entry<Leaf, Integer> awarded = Leaf.fromKitAwardMessage(message);
+		if (awarded != null)
+		{
+			if (kitBark >= 0)
+			{
+				kitLeaves.merge(awarded.getKey(), awarded.getValue(), Integer::sum);
+				saveCounts(KEY_KIT_LEAVES, kitLeaves);
+			}
+			return;
+		}
+
 		Leaf leaf = Leaf.fromKitDropMessage(message);
 		if (leaf != null && kitBark >= 0)
 		{

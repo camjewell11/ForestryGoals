@@ -51,8 +51,9 @@ the bark overlay, and turn on **Show estimates overlay** for the events-remainin
   contents** to hide the section.
   - The game only sends the kit's contents when you open it, not as things go in. Leaves dropping
     into the kit while you chop are added from their chat message ("Some oak leaves fall to the
-    ground and you place them into your Forestry kit."), one leaf each, and opening the kit resets
-    the count to the real one. Leaves are only followed once the kit has been opened at least once. Until the kit has been looked inside,
+    ground and you place them into your Forestry kit."), one leaf each, as are leaves some events
+    award in bulk at the end ("You've been awarded 20 piles of Oak leaves which you put into your
+    Forestry kit."). Opening the kit resets the count to the real one. Leaves are only followed once the kit has been opened at least once. Until the kit has been looked inside,
   the overlay says *check kit*.
 - **Overlays** (150px wide by default, resizable): a **level** overlay with the Woodcutting XP bar,
   and a **reward** overlay with the reward header (icon, name, % complete), a bark bar, your
@@ -100,9 +101,9 @@ bark goes to the inventory, which is counted directly.
 
 ## Not yet verified in-game
 
-- The bark award message has only been seen from Poachers (one per trap). Pheasant Control egg
-  collection posted no award as the eggs were picked up; events that pay out some other way, or
-  only at the end with different wording, would be missed or merged.
+- The bark award message has been seen from Poachers (one per trap) and Struggling Sapling (one per
+  mulch, plus a bonus at the end). Pheasant Control egg collection posted no award as the eggs
+  were picked up; events that pay out some other way, with different wording, would be missed.
 - An event that pays out bark with a gap of more than a minute in the middle would be recorded as
   two events.
 - Logs are unnoted through their item definition, and bank placeholders are skipped. The Forestry

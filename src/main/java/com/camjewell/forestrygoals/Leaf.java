@@ -1,5 +1,7 @@
 package com.camjewell.forestrygoals;
 
+import java.util.AbstractMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.runelite.api.gameval.ItemID;
@@ -46,6 +48,54 @@ enum Leaf
 		"^Some (.+) fall to the ground and you place them into your Forestry kit\\.?$");
 
 	/**
+	 * Some events end by awarding leaves in bulk: "You've been awarded @mes_hl_blu@20</col> piles of
+	 * @mes_hl_blu@Oak leaves</col> which you put into your Forestry kit." (seen in-game, after a
+	 * Struggling Sapling). The {@code @mes_hl_blu@} colour codes survive tag removal.
+	 */
+	private static final Pattern KIT_AWARD = Pattern.compile(
+		"awarded\\s+(?:@\\w+@)?([\\d,]+)\\s+piles? of\\s+(?:@\\w+@)?(.+?)\\s+which you put into your Forestry kit",
+		Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * @param message a chat message, with any formatting tags already removed
+	 * @return the leaf and how many were awarded into the kit, or null if the message isn't a
+	 * bulk leaf award
+	 */
+	static Map.Entry<Leaf, Integer> fromKitAwardMessage(String message)
+	{
+		Matcher matcher = KIT_AWARD.matcher(message);
+		if (!matcher.find())
+		{
+			return null;
+		}
+		Leaf leaf = byName(matcher.group(2));
+		if (leaf == null)
+		{
+			return null;
+		}
+		try
+		{
+			return new AbstractMap.SimpleImmutableEntry<>(leaf, Integer.parseInt(matcher.group(1).replace(",", "")));
+		}
+		catch (NumberFormatException e)
+		{
+			return null;
+		}
+	}
+
+	private static Leaf byName(String name)
+	{
+		for (Leaf leaf : values())
+		{
+			if (leaf.displayName.equalsIgnoreCase(name.trim()))
+			{
+				return leaf;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * @param message a chat message, with any formatting tags already removed
 	 * @return the leaf that just went into the kit, or null if the message isn't a kit leaf drop
 	 */
@@ -56,14 +106,6 @@ enum Leaf
 		{
 			return null;
 		}
-		String name = matcher.group(1);
-		for (Leaf leaf : values())
-		{
-			if (leaf.displayName.equalsIgnoreCase(name))
-			{
-				return leaf;
-			}
-		}
-		return null;
+		return byName(matcher.group(1));
 	}
 }
