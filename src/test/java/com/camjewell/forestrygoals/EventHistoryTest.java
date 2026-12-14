@@ -23,6 +23,31 @@ public class EventHistoryTest
 	}
 
 	@Test
+	public void perHourIsTotalOverTotalTime()
+	{
+		EventHistory history = new EventHistory();
+		// 30 bark in 3 minutes (300 ticks), then 90 bark in 9 minutes: 120 bark in 12 minutes.
+		history.add(new EventHistory.Sample(30, 1_500, 300));
+		history.add(new EventHistory.Sample(90, 4_500, 900));
+		assertEquals(600.0, history.barkPerHour(10), EPSILON);
+		assertEquals(30_000.0, history.xpPerHour(10), EPSILON);
+		// The window still counts back from the most recent event.
+		assertEquals(600.0, history.barkPerHour(1), EPSILON);
+	}
+
+	@Test
+	public void perHourSkipsUntimedEvents()
+	{
+		EventHistory history = new EventHistory();
+		history.add(new EventHistory.Sample(500, EventHistory.UNKNOWN, EventHistory.UNKNOWN));
+		assertNull(history.barkPerHour(10));
+		history.add(new EventHistory.Sample(20, EventHistory.UNKNOWN, 600));
+		// 20 bark in 6 minutes; the untimed 500 is left out, and no XP is known.
+		assertEquals(200.0, history.barkPerHour(10), EPSILON);
+		assertNull(history.xpPerHour(10));
+	}
+
+	@Test
 	public void unknownValuesAreSkipped()
 	{
 		EventHistory history = new EventHistory();

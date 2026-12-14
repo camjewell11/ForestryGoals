@@ -453,10 +453,23 @@ public interface ForestryGoalsConfig extends Config
 
 	@ConfigItem(
 		section = OVERLAY,
+		keyName = "showBarkPerHour",
+		name = "Show bark per hour",
+		description = "Shows your bark per hour of active play under the bark bar, over your recent timed Forestry "
+			+ "events. The estimates overlay's time remaining is worked out from it.",
+		position = 3
+	)
+	default boolean showBarkPerHour()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		section = OVERLAY,
 		keyName = "showEventLine",
 		name = "Show bark this event",
 		description = "Shows the bark gained from the Forestry event in progress under the bark bar",
-		position = 3
+		position = 4
 	)
 	default boolean showEventLine()
 	{
@@ -469,7 +482,7 @@ public interface ForestryGoalsConfig extends Config
 		name = "Show kit contents",
 		description = "Shows the bark stored in your Forestry kit (or Forestry basket, which shares the kit's "
 			+ "storage), as of the last time its contents were seen",
-		position = 4
+		position = 5
 	)
 	default boolean showKitContents()
 	{
@@ -482,7 +495,7 @@ public interface ForestryGoalsConfig extends Config
 		name = "Show kit leaves",
 		description = "Also shows each kind of leaves stored in the kit. Off by default, since no Forestry Shop "
 			+ "reward costs leaves (they're spent on Forester's rations).",
-		position = 5
+		position = 6
 	)
 	default boolean showKitLeaves()
 	{
@@ -495,7 +508,7 @@ public interface ForestryGoalsConfig extends Config
 		name = "Show owned rewards",
 		description = "Shows how many ticked rewards were skipped because you already own them, or \"All owned\" "
 			+ "when that's all of them. Turn off to tick what you own and never see it again.",
-		position = 6
+		position = 7
 	)
 	default boolean showOwnedRewards()
 	{
@@ -540,8 +553,8 @@ public interface ForestryGoalsConfig extends Config
 		section = ESTIMATES,
 		keyName = "showTimeEstimates",
 		name = "Show time estimates",
-		description = "Adds an estimated play time in parentheses next to each events-remaining count, based on "
-			+ "how long your recent events took",
+		description = "Adds an estimated play time in parentheses next to each events-remaining count, from your "
+			+ "bark (or Woodcutting XP) per hour of active play over recent events",
 		position = 2
 	)
 	default boolean showTimeEstimates()

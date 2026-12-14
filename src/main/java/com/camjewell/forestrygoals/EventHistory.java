@@ -26,6 +26,11 @@ class EventHistory
 
 	static final int UNKNOWN = -1;
 
+	/**
+	 * A game tick is 0.6 seconds.
+	 */
+	static final int TICKS_PER_HOUR = 6_000;
+
 	private final Deque<Sample> samples = new ArrayDeque<>();
 
 	void add(Sample sample)
@@ -64,6 +69,49 @@ class EventHistory
 	Double averageTicks(int window)
 	{
 		return average(window, Sample::ticks);
+	}
+
+	/**
+	 * @return bark per hour of active play over the last {@code window} events that were timed, or
+	 * null if none were
+	 */
+	Double barkPerHour(int window)
+	{
+		return perHour(window, Sample::bark);
+	}
+
+	/**
+	 * @return Woodcutting XP per hour of active play over the last {@code window} events with both
+	 * XP and time known, or null if none had
+	 */
+	Double xpPerHour(int window)
+	{
+		return perHour(window, Sample::xp);
+	}
+
+	/**
+	 * Total over total time, rather than the mean of each event's own rate, so a short event with
+	 * a lucky payout doesn't count for more than its share of the time.
+	 */
+	private Double perHour(int window, SampleField field)
+	{
+		int remaining = Math.max(window, 1);
+		long total = 0;
+		long ticks = 0;
+		Iterator<Sample> it = samples.descendingIterator();
+		while (it.hasNext() && remaining > 0)
+		{
+			Sample sample = it.next();
+			remaining--;
+			int value = field.get(sample);
+			if (value == UNKNOWN || sample.ticks() == UNKNOWN)
+			{
+				continue;
+			}
+			total += value;
+			ticks += sample.ticks();
+		}
+		return ticks <= 0 ? null : total * (double) TICKS_PER_HOUR / ticks;
 	}
 
 	/**

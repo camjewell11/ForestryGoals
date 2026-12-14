@@ -155,6 +155,11 @@ class GoalOverlay extends OverlayPanel
 		var progressBar = newBar(BARK_COLOR, goal.getBarkProgress());
 		progressBar.setCenterLabel(centerLabel(config.showPercentages(), goal.getBarkProgress(), goal.getBarkRemaining()));
 		panelComponent.getChildren().add(progressBar);
+
+		if (config.showBarkPerHour() && plugin.getBarkPerHour() != null)
+		{
+			addSmallLine("Bark / hour:", QuantityFormatter.formatNumber(Math.round(plugin.getBarkPerHour())), Color.WHITE);
+		}
 	}
 
 	/**

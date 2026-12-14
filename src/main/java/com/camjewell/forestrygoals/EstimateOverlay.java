@@ -106,16 +106,29 @@ class EstimateOverlay extends OverlayPanel
 			: "Level " + goal.getTargetLevel() + ":";
 
 		Integer events = Goal.eventsForXp(goal.getXpRemaining(), plugin.getXpPerEvent());
-		addEventsRow(label, events);
+		addEventsRow(label, events, hoursFor(goal.getXpRemaining(), plugin.getXpPerHour()));
 	}
 
 	private void addRewardRow(Goal goal)
 	{
 		Integer events = Goal.eventsForBark(goal.getBarkRemaining(), plugin.getBarkPerEvent());
-		addEventsRow("Rewards:", events);
+		addEventsRow("Rewards:", events, hoursFor(goal.getBarkRemaining(), plugin.getBarkPerHour()));
 	}
 
-	private void addEventsRow(String label, Integer events)
+	/**
+	 * @return hours of active play to cover {@code remaining} at {@code perHour}, or null without
+	 * a rate
+	 */
+	static Double hoursFor(int remaining, Double perHour)
+	{
+		if (perHour == null || perHour <= 0)
+		{
+			return null;
+		}
+		return Math.max(remaining, 0) / perHour;
+	}
+
+	private void addEventsRow(String label, Integer events, Double hours)
 	{
 		if (events == null)
 		{
@@ -127,7 +140,7 @@ class EstimateOverlay extends OverlayPanel
 		}
 		else
 		{
-			addRow(label, formatEvents(events), Color.WHITE);
+			addRow(label, formatEvents(events, hours), Color.WHITE);
 		}
 	}
 
@@ -164,15 +177,27 @@ class EstimateOverlay extends OverlayPanel
 		{
 			lines.add(String.format("Time / event: %.1f min", plugin.getMinutesPerEvent()));
 		}
+		if (plugin.getBarkPerHour() != null)
+		{
+			lines.add("Bark / hour: " + QuantityFormatter.formatNumber(Math.round(plugin.getBarkPerHour())));
+		}
+		if (plugin.getXpPerHour() != null)
+		{
+			lines.add("XP / hour: " + QuantityFormatter.quantityToStackSize(Math.round(plugin.getXpPerHour())));
+		}
 		return String.join("</br>", lines);
 	}
 
-	private String formatEvents(int events)
+	/**
+	 * @param hours time remaining from the per-hour rate, which (unlike events x minutes per
+	 *              event) doesn't round the last part-event up to a whole one
+	 */
+	private String formatEvents(int events, Double hours)
 	{
 		String text = QuantityFormatter.formatNumber(events);
-		if (config.showTimeEstimates() && plugin.getMinutesPerEvent() != null)
+		if (config.showTimeEstimates() && hours != null)
 		{
-			text += " (~" + formatMinutes(events * plugin.getMinutesPerEvent()) + ")";
+			text += " (~" + formatMinutes(hours * 60) + ")";
 		}
 		return text;
 	}

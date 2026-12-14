@@ -55,8 +55,8 @@ the bark overlay, and turn on **Show estimates overlay** for the events-remainin
     the count to the real one. Leaves are only followed once the kit has been opened at least once. Until the kit has been looked inside,
   the overlay says *check kit*.
 - **Overlays** (150px wide by default, resizable): a **level** overlay with the Woodcutting XP bar,
-  and a **reward** overlay with the reward header (icon, name, % complete), a bark bar, the logs
-  needed, the bark from the event in progress, and the kit contents. **Only show while woodcutting** (on by
+  and a **reward** overlay with the reward header (icon, name, % complete), a bark bar, your
+  **bark per hour**, the logs needed, the bark from the event in progress, and the kit contents. **Only show while woodcutting** (on by
   default) hides them unless you've gained Woodcutting XP or bark in the last 5 minutes.
 - **Completion Estimates** (second overlay), counted in **Forestry events**.
   - **Rewards**: bark remaining divided by your **average bark per event**.
@@ -67,8 +67,13 @@ the bark overlay, and turn on **Show estimates overlay** for the events-remainin
   - **Hover** the estimates overlay to see what the numbers are based on.
   - **Events to average** (default 10) sets how many recent events the averages cover. History is
     saved per character, so it survives restarts.
-  - **Show time estimates** adds `(~X h)`, from the active play time per event. Time only counts
-    within 3 minutes of your last Woodcutting XP or bark, so breaks don't inflate it.
+  - **Show time estimates** adds `(~X h)`: bark still needed divided by your **bark per hour**
+    (XP still needed by your XP per hour, for the level). The rates are total bark (or XP) over
+    total active time across your recent timed events, so a short event with a lucky payout
+    doesn't count for more than its share. Time only counts within 3 minutes of your last
+    Woodcutting XP or bark, so breaks don't inflate it, and it includes the chopping between
+    events. Bark per hour also shows on the reward overlay (**Show bark per hour**) and in the
+    tooltip, with XP per hour.
   - **Reset averages** forgets every recorded event (it unticks itself).
 
 ### How events are recognised

@@ -34,6 +34,15 @@ public class GoalMathTest
 	}
 
 	@Test
+	public void hoursComeFromTheRate()
+	{
+		assertEquals(2.5, EstimateOverlay.hoursFor(1_500, 600.0), 1e-9);
+		assertEquals(0.0, EstimateOverlay.hoursFor(0, 600.0), 1e-9);
+		assertNull(EstimateOverlay.hoursFor(1_500, null));
+		assertNull(EstimateOverlay.hoursFor(1_500, 0.0));
+	}
+
+	@Test
 	public void timeFormatting()
 	{
 		assertEquals("1m", EstimateOverlay.formatMinutes(0.2));

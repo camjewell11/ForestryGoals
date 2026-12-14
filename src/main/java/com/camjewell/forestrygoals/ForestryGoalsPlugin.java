@@ -194,6 +194,8 @@ public class ForestryGoalsPlugin extends Plugin
 	private Double barkPerEvent;
 	private Double xpPerEvent;
 	private Double minutesPerEvent;
+	private Double barkPerHour;
+	private Double xpPerHour;
 
 	@Provides
 	ForestryGoalsConfig provideConfig(ConfigManager configManager)
@@ -548,6 +550,23 @@ public class ForestryGoalsPlugin extends Plugin
 	}
 
 	/**
+	 * @return bark per hour of active play over recent timed events, or null before any; what
+	 * the time remaining toward the reward goal is worked out from
+	 */
+	Double getBarkPerHour()
+	{
+		return barkPerHour;
+	}
+
+	/**
+	 * @return Woodcutting XP per hour of active play over recent timed events, or null before any
+	 */
+	Double getXpPerHour()
+	{
+		return xpPerHour;
+	}
+
+	/**
 	 * @return true if the player has gained Woodcutting XP or bark in the last few minutes
 	 */
 	boolean isWoodcuttingActive()
@@ -714,6 +733,8 @@ public class ForestryGoalsPlugin extends Plugin
 		xpPerEvent = history.averageXp(window);
 		Double ticks = history.averageTicks(window);
 		minutesPerEvent = ticks == null ? null : ticks / TICKS_PER_MINUTE;
+		barkPerHour = history.barkPerHour(window);
+		xpPerHour = history.xpPerHour(window);
 	}
 
 	private boolean isAnyVisible(int... componentIds)
