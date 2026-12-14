@@ -42,9 +42,11 @@ the bark overlay, and turn on **Show estimates overlay** for the events-remainin
   green once covered. Owned logs (noted or not) are your inventory, your bank as of the last time
   you opened it (plus anything put in a deposit box since), and the Forestry Shop's log storage as
   last seen. Logs in a log basket can't be counted. Turn off **Show logs needed** to hide them.
-- **Forestry kit contents**: the bark and each kind of leaves (plain, oak, willow, maple, yew,
-  magic) stored in the kit, as last seen. The Forestry basket shares the kit's storage, so this
-  covers it too. Turn off **Show kit contents** to hide it. Until the kit has been looked inside,
+- **Forestry kit contents**: the bark stored in the kit, as last seen. The Forestry basket shares
+  the kit's storage, so this covers it too, and it doesn't matter whether the kit is worn or
+  carried. Turn on **Show kit leaves** to also list each kind of leaves (plain, oak, willow, maple,
+  yew, magic); it's off by default since no shop reward costs leaves. Turn off **Show kit
+  contents** to hide the section. Until the kit has been looked inside,
   the overlay says *check kit*.
 - **Overlays** (150px wide by default, resizable): a **level** overlay with the Woodcutting XP bar,
   and a **reward** overlay with the reward header (icon, name, % complete), a bark bar, the logs

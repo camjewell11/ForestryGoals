@@ -197,7 +197,7 @@ class GoalOverlay extends OverlayPanel
 	}
 
 	/**
-	 * The kit's bark and leaves, as of the last time its contents were seen. The kit and the
+	 * The kit's bark (and leaves, if shown), as of the last time its contents were seen. The kit and the
 	 * Forestry basket share one storage, so this covers both.
 	 */
 	private void addKitSection()
@@ -212,6 +212,10 @@ class GoalOverlay extends OverlayPanel
 		}
 
 		addSmallLine("Kit bark:", QuantityFormatter.formatNumber(plugin.getKitBark()), Color.WHITE);
+		if (!config.showKitLeaves())
+		{
+			return;
+		}
 		for (Map.Entry<Leaf, Integer> entry : plugin.getKitLeaves().entrySet())
 		{
 			addSmallLine(entry.getKey().displayName() + ":", QuantityFormatter.formatNumber(entry.getValue()), Color.WHITE);

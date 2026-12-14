@@ -463,8 +463,8 @@ public interface ForestryGoalsConfig extends Config
 		section = OVERLAY,
 		keyName = "showKitContents",
 		name = "Show kit contents",
-		description = "Shows the bark and each kind of leaves stored in your Forestry kit (or Forestry basket, which "
-			+ "shares the kit's storage), as of the last time its contents were seen",
+		description = "Shows the bark stored in your Forestry kit (or Forestry basket, which shares the kit's "
+			+ "storage), as of the last time its contents were seen",
 		position = 4
 	)
 	default boolean showKitContents()
@@ -474,11 +474,24 @@ public interface ForestryGoalsConfig extends Config
 
 	@ConfigItem(
 		section = OVERLAY,
+		keyName = "showKitLeaves",
+		name = "Show kit leaves",
+		description = "Also shows each kind of leaves stored in the kit. Off by default, since no Forestry Shop "
+			+ "reward costs leaves (they're spent on Forester's rations).",
+		position = 5
+	)
+	default boolean showKitLeaves()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		section = OVERLAY,
 		keyName = "showOwnedRewards",
 		name = "Show owned rewards",
 		description = "Shows how many ticked rewards were skipped because you already own them, or \"All owned\" "
 			+ "when that's all of them. Turn off to tick what you own and never see it again.",
-		position = 5
+		position = 6
 	)
 	default boolean showOwnedRewards()
 	{
