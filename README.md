@@ -73,26 +73,27 @@ the bark overlay, and turn on **Show estimates overlay** for the events-remainin
 
 ### How events are recognised
 
-There's no event-ended signal to read, so events are recognised from the bark they give: bark
-arrives in a burst, then nothing until the next event (at least 40 seconds later, plus its own
-length). Bark gains more than a minute apart are separate events. Each recorded event covers the
-stretch from the previous event's last bark to its own last bark.
+There's no event-ended signal to read, so events are recognised from the bark they award. Each
+award posts a chat message with its amount ("You've been awarded 12 Anima-infused bark.", e.g. one
+per poacher trap disarmed), so an event is a burst of awards, then nothing until the next event (at
+least 40 seconds later, plus its own length). Awards more than a minute apart are separate events.
+Each recorded event covers the stretch from the previous event's last award to its own last award.
 
-Bark that's only moving isn't counted as earned: nothing is counted while the bank, deposit box,
-Forestry kit or a shop is open (or for 5 ticks after it closes), or for 5 ticks after you click the
-kit, the basket or the bark itself. The first event after logging in or turning the plugin on is
-recorded without XP or time, since its stretch started before tracking did.
+Spending bark, banking it or moving it in and out of the kit never posts an award, so it can't be
+mistaken for an event. The first event after logging in or turning the plugin on is recorded
+without XP or time, since its stretch started before tracking did.
+
+Bark is awarded straight into the Forestry kit (worn or carried), whose contents the game only sends
+when it's opened, so each award is also added to the kit's bark as it arrives. Without a kit the
+bark goes to the inventory, which is counted directly.
 
 ## Not yet verified in-game
 
-- Whether event bark goes straight into the kit. The kit's contents (`InventoryID.FORESTRY_KIT`)
-  are confirmed to arrive only when the kit is opened, so bark that goes into the kit would be
-  missed (both in the total and as an event) until the kit is next opened.
-- Whether the Forestry Shop uses the Omnishop interface. If it uses some other interface, selling a
-  reward back would be counted as earned bark.
-- Event recognition: no Forestry event has been watched yet. An event that pays out bark with a
-  gap of more than a minute in the middle would be recorded as two events. Bark from rummaging
-  Vale offerings (Varlamore) is counted as an event.
+- The bark award message has only been seen from Poachers (one per trap). Pheasant Control egg
+  collection posted no award as the eggs were picked up; events that pay out some other way, or
+  only at the end with different wording, would be missed or merged.
+- An event that pays out bark with a gap of more than a minute in the middle would be recorded as
+  two events.
 - Logs are unnoted through their item definition, and bank placeholders are skipped. The Forestry
   Shop's log storage is read from `InventoryID.FORESTRY_SHOP_LOG_STORAGE`, which may only arrive
   when that storage is opened.

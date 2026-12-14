@@ -5,6 +5,8 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
@@ -18,7 +20,6 @@ import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
@@ -39,9 +40,11 @@ import net.runelite.client.util.Text;
  * Tracks progress toward a Woodcutting level goal and toward Forestry Shop rewards, and estimates
  * how many more Forestry events each will take.
  *
- * Events are recognised from the bark they give: bark arrives in a burst (all at once, or a few
- * at a time over the event), then nothing for at least the 40+ seconds before the next event can
- * start. A gap longer than {@link #EVENT_GAP_TICKS} closes the event.
+ * Events are recognised from the bark they award. Each award posts a chat message with its amount
+ * (e.g. one per poacher trap disarmed), so an event is a burst of those, then nothing for at least
+ * the 40+ seconds before the next event can start. A gap longer than {@link #EVENT_GAP_TICKS}
+ * closes the event. Bark spent, banked or moved in and out of the kit never posts an award, so it
+ * can't be mistaken for an event.
  */
 @Slf4j
 @PluginDescriptor(
@@ -72,12 +75,6 @@ public class ForestryGoalsPlugin extends Plugin
 	 */
 	private static final int SHOW_TICKS = 5 * TICKS_PER_MINUTE;
 
-	/**
-	 * Bark appearing this soon after an interface that moves bark around closes, or after a click
-	 * on the Forestry kit or the bark itself, was moved rather than earned.
-	 */
-	private static final int MOVE_GRACE_TICKS = 5;
-
 	private static final int NEVER = Integer.MIN_VALUE / 2;
 
 	private static final String KEY_BANK_BARK = "bankBark";
@@ -107,15 +104,11 @@ public class ForestryGoalsPlugin extends Plugin
 		ItemID.FORESTRY_KIT, ItemID.FORESTRY_BASKET_CLOSED, ItemID.FORESTRY_BASKET_OPEN);
 
 	/**
-	 * Interfaces that move bark between the inventory, bank and kit, or spend it.
+	 * "You've been awarded @mes_hl_blu@12 Anima-infused bark</col>." as seen in-game; the
+	 * {@code @mes_hl_blu@} colour code survives tag removal, so it's allowed for.
 	 */
-	private static final int[] BARK_MOVING_INTERFACES = {
-		InterfaceID.Bankmain.UNIVERSE,
-		InterfaceID.BankDepositbox.UNIVERSE,
-		InterfaceID.ForestryKitMain.UNIVERSE,
-		InterfaceID.OmnishopMain.UNIVERSE,
-		InterfaceID.Shopmain.UNIVERSE,
-	};
+	private static final Pattern BARK_AWARD = Pattern.compile(
+		"awarded\\s+(?:@\\w+@)?([\\d,]+)\\s+anima-infused bark", Pattern.CASE_INSENSITIVE);
 
 	@Inject
 	private Client client;
@@ -175,15 +168,8 @@ public class ForestryGoalsPlugin extends Plugin
 	private final Map<Log, Integer> shopLogs = new EnumMap<>(Log.class);
 	private boolean bankLogsKnown = false;
 
-	/**
-	 * Bark in the inventory plus the kit at the end of the last tick, or -1 until the inventory
-	 * has been read. Earned bark is counted from changes to this.
-	 */
-	private int carriedBaseline = -1;
-
 	private int tickCounter = 0;
 	private int lastActivityTick = NEVER;
-	private int lastMoveTick = NEVER;
 	private int woodcuttingXp = -1;
 
 	/**
@@ -269,7 +255,6 @@ public class ForestryGoalsPlugin extends Plugin
 			// since the last event is lost by hopping, so the stretch carries on. Only the inventory
 			// is re-read, since it empties and refills across the hop.
 			inventoryBark = -1;
-			carriedBaseline = -1;
 		}
 		else if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
@@ -299,9 +284,9 @@ public class ForestryGoalsPlugin extends Plugin
 	}
 
 	/**
-	 * The kit's contents only reach the client when it's opened, so each leaf dropping into it
-	 * while chopping is added from its chat message. Opening the kit again replaces the count with
-	 * the real one. Until the kit has been seen at all there's no count to add to.
+	 * The kit's contents only reach the client when it's opened, so bark awarded into it and
+	 * leaves dropping into it are added from their chat messages. Opening the kit again replaces
+	 * the counts with the real ones. Until the kit has been seen at all there's no count to add to.
 	 */
 	@Subscribe
 	public void onChatMessage(ChatMessage event)
@@ -310,23 +295,48 @@ public class ForestryGoalsPlugin extends Plugin
 		{
 			return;
 		}
-		Leaf leaf = Leaf.fromKitDropMessage(Text.removeTags(event.getMessage()));
-		if (leaf == null || kitBark < 0)
+		String message = Text.removeTags(event.getMessage());
+
+		int bark = barkAwarded(message);
+		if (bark > 0)
 		{
+			onBarkEarned(bark);
+			// Bark goes straight into the kit when one is worn or carried, and otherwise into the
+			// inventory, whose count arrives on its own.
+			if (kitBark >= 0 && isCarryingKit())
+			{
+				kitBark += bark;
+				configManager.setRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_KIT_BARK, kitBark);
+			}
 			return;
 		}
-		kitLeaves.merge(leaf, 1, Integer::sum);
-		saveCounts(KEY_KIT_LEAVES, kitLeaves);
+
+		Leaf leaf = Leaf.fromKitDropMessage(message);
+		if (leaf != null && kitBark >= 0)
+		{
+			kitLeaves.merge(leaf, 1, Integer::sum);
+			saveCounts(KEY_KIT_LEAVES, kitLeaves);
+		}
 	}
 
-	@Subscribe
-	public void onMenuOptionClicked(MenuOptionClicked event)
+	/**
+	 * @param message a chat message, with any formatting tags already removed
+	 * @return the bark it awards, or 0 if it isn't a bark award
+	 */
+	static int barkAwarded(String message)
 	{
-		int itemId = event.getItemId();
-		if (KIT_ITEMS.contains(itemId) || itemId == ItemID.FORESTRY_CURRENCY)
+		Matcher matcher = BARK_AWARD.matcher(message);
+		if (!matcher.find())
 		{
-			// Storing bark in the kit or taking it back out: whatever bark moves next wasn't earned.
-			lastMoveTick = tickCounter;
+			return 0;
+		}
+		try
+		{
+			return Integer.parseInt(matcher.group(1).replace(",", ""));
+		}
+		catch (NumberFormatException e)
+		{
+			return 0;
 		}
 	}
 
@@ -334,16 +344,10 @@ public class ForestryGoalsPlugin extends Plugin
 	public void onGameTick(GameTick event)
 	{
 		tickCounter++;
-		if (isAnyVisible(BARK_MOVING_INTERFACES))
-		{
-			lastMoveTick = tickCounter;
-		}
 		if (tickCounter - lastActivityTick <= IDLE_TICKS)
 		{
 			activeTicks++;
 		}
-
-		trackEarnedBark();
 
 		if (eventBark > 0 && tickCounter - lastBarkTick > EVENT_GAP_TICKS)
 		{
@@ -551,23 +555,26 @@ public class ForestryGoalsPlugin extends Plugin
 		return tickCounter - lastActivityTick <= SHOW_TICKS;
 	}
 
-	/**
-	 * Counts bark that arrives in the inventory or kit while nothing that moves bark around is
-	 * open, as earned from an event.
-	 */
-	private void trackEarnedBark()
+	private boolean isCarryingKit()
 	{
-		if (inventoryBark < 0)
+		return containsAny(client.getItemContainer(InventoryID.INV), KIT_ITEMS)
+			|| containsAny(client.getItemContainer(InventoryID.WORN), KIT_ITEMS);
+	}
+
+	private static boolean containsAny(ItemContainer container, Set<Integer> itemIds)
+	{
+		if (container == null)
 		{
-			carriedBaseline = -1;
-			return;
+			return false;
 		}
-		int carried = inventoryBark + Math.max(kitBark, 0);
-		if (carriedBaseline >= 0 && carried > carriedBaseline && tickCounter - lastMoveTick > MOVE_GRACE_TICKS)
+		for (Item item : container.getItems())
 		{
-			onBarkEarned(carried - carriedBaseline);
+			if (itemIds.contains(item.getId()))
+			{
+				return true;
+			}
 		}
-		carriedBaseline = carried;
+		return false;
 	}
 
 	private void onBarkEarned(int bark)
@@ -600,11 +607,6 @@ public class ForestryGoalsPlugin extends Plugin
 	private void onKitChanged(ItemContainer kit)
 	{
 		int bark = countItem(kit, ItemID.FORESTRY_CURRENCY);
-		if (kitBark < 0 && carriedBaseline >= 0)
-		{
-			// The first look inside the kit isn't bark being earned.
-			carriedBaseline += bark;
-		}
 		if (bark != kitBark)
 		{
 			kitBark = bark;
@@ -756,11 +758,9 @@ public class ForestryGoalsPlugin extends Plugin
 	{
 		inventoryBark = -1;
 		inventoryLogs.clear();
-		carriedBaseline = -1;
 		woodcuttingXp = -1;
 		eventBark = 0;
 		lastBarkTick = NEVER;
-		lastMoveTick = NEVER;
 		intervalKnown = false;
 		intervalStartXp = -1;
 		activeTicks = 0;
@@ -836,9 +836,6 @@ public class ForestryGoalsPlugin extends Plugin
 		bankLogsKnown = savedBankLogs != null;
 		loadCounts(KEY_BANK_LOGS, Log.class, bankLogs);
 		loadCounts(KEY_SHOP_LOGS, Log.class, shopLogs);
-		// The carried total just changed underneath it, so the next tick sets a new baseline
-		// rather than counting the difference as earned.
-		carriedBaseline = -1;
 		history.deserialize(configManager.getRSProfileConfiguration(ForestryGoalsConfig.CONFIG_GROUP, KEY_HISTORY));
 
 		owned.clear();
